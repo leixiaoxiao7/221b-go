@@ -1,0 +1,67 @@
+syntax = "proto3";
+package kratos.api;
+
+option go_package = "github.com/yourname/b221/internal/conf;conf";
+
+import "google/protobuf/duration.proto";
+
+message Bootstrap {
+  Server server = 1;
+  Auth auth = 2;
+  Kafka kafka = 3;
+  Agent agent = 4;
+  Watch watch = 5;
+  Demo demo = 6;
+}
+
+message Server {
+  message HTTP {
+    string network = 1;
+    string addr = 2;
+    google.protobuf.Duration timeout = 3;
+  }
+  message GRPC {
+    string network = 1;
+    string addr = 2;
+    google.protobuf.Duration timeout = 3;
+  }
+  message Agent {
+    string network = 1;
+    string addr = 2;
+    google.protobuf.Duration timeout = 3;
+  }
+  HTTP http = 1;
+  GRPC grpc = 2;
+  Agent agent = 3;
+}
+
+message Auth {
+  string dev_secret = 1;
+  string user_audience = 2;
+  string agent_audience = 3;
+  repeated string allowed_agents = 4;
+  google.protobuf.Duration delegation_ttl = 5;
+}
+
+message Kafka {
+  bool enabled = 1;
+  repeated string brokers = 2;
+  string group = 3;
+  string alert_topic = 4;
+  string dlq_topic = 5;
+  int32 max_retries = 6;
+}
+
+message Agent {
+  string endpoint = 1;
+  google.protobuf.Duration timeout = 2;
+}
+
+message Watch {
+  google.protobuf.Duration heartbeat = 1;
+  google.protobuf.Duration max_lifetime = 2;
+}
+
+message Demo {
+  string seed_fixture = 1;
+}

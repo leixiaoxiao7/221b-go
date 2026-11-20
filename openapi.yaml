@@ -1,0 +1,687 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: Investigation API
+    description: ============ service ============
+    version: 0.0.1
+paths:
+    /v1/cases:
+        get:
+            tags:
+                - Investigation
+            operationId: Investigation_ListCases
+            parameters:
+                - name: state
+                  in: query
+                  schema:
+                    type: integer
+                    format: enum
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.ListCasesResponse'
+    /v1/cases/ingest:
+        post:
+            tags:
+                - Investigation
+            description: '--- Adler ---'
+            operationId: Investigation_OpenOrAppend
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/b221.v1.OpenOrAppendRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.CaseAck'
+    /v1/cases/{caseId}:
+        get:
+            tags:
+                - Investigation
+            operationId: Investigation_GetCase
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.Case'
+    /v1/cases/{caseId}/audit/verify:
+        get:
+            tags:
+                - Investigation
+            operationId: Investigation_VerifyAudit
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.VerifyAuditResponse'
+    /v1/cases/{caseId}/events:
+        get:
+            tags:
+                - Investigation
+            description: '--- 白板实时流（HTTP 侧为 SSE）---'
+            operationId: Investigation_WatchCase
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: afterSeq
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.CaseEvent'
+    /v1/cases/{caseId}/evidence/adopt:
+        post:
+            tags:
+                - Investigation
+            operationId: Investigation_AdoptHit
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/b221.v1.AdoptHitRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.Evidence'
+    /v1/cases/{caseId}/graph:
+        get:
+            tags:
+                - Investigation
+            description: '--- Observation ---'
+            operationId: Investigation_GetGraph
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: centerNodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: maxHops
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.Graph'
+    /v1/cases/{caseId}/investigate:
+        post:
+            tags:
+                - Investigation
+            description: '--- Copilot ---'
+            operationId: Investigation_StartInvestigation
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/b221.v1.StartInvestigationRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.AgentRun'
+    /v1/cases/{caseId}/review/approve:
+        post:
+            tags:
+                - Investigation
+            operationId: Investigation_ApproveReview
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/b221.v1.ApproveReviewRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.Case'
+    /v1/cases/{caseId}/review/submit:
+        post:
+            tags:
+                - Investigation
+            operationId: Investigation_SubmitReview
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/b221.v1.SubmitReviewRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.Case'
+    /v1/cases/{caseId}/trace:
+        post:
+            tags:
+                - Investigation
+            operationId: Investigation_TraceFunds
+            parameters:
+                - name: caseId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/b221.v1.TraceFundsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.TraceFundsResponse'
+    /v1/radix/search:
+        post:
+            tags:
+                - Investigation
+            description: '--- Radix ---'
+            operationId: Investigation_Search
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/b221.v1.SearchRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/b221.v1.SearchResult'
+components:
+    schemas:
+        b221.v1.AdoptHitRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                hitId:
+                    type: string
+        b221.v1.AgentRun:
+            type: object
+            properties:
+                runId:
+                    type: string
+                caseId:
+                    type: string
+                threadId:
+                    type: string
+                status:
+                    type: string
+                startedAt:
+                    type: string
+                    format: date-time
+        b221.v1.Alert:
+            type: object
+            properties:
+                alertId:
+                    type: string
+                tenantId:
+                    type: string
+                source:
+                    type: string
+                caseKey:
+                    type: string
+                occurredAt:
+                    type: string
+                    format: date-time
+                subjects:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Subject'
+                txns:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Txn'
+                documents:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Document'
+        b221.v1.ApproveReviewRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                decision:
+                    type: string
+                note:
+                    type: string
+                expectedVersion:
+                    type: string
+        b221.v1.Case:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                tenantId:
+                    type: string
+                caseKey:
+                    type: string
+                state:
+                    type: integer
+                    format: enum
+                version:
+                    type: string
+                evidence:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Evidence'
+                finding:
+                    $ref: '#/components/schemas/b221.v1.Finding'
+                submittedBy:
+                    type: string
+                recommendation:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+        b221.v1.CaseAck:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                outcome:
+                    type: string
+        b221.v1.CaseEvent:
+            type: object
+            properties:
+                seq:
+                    type: string
+                caseId:
+                    type: string
+                type:
+                    type: string
+                actorSub:
+                    type: string
+                actorAct:
+                    type: string
+                payloadJson:
+                    type: string
+                ephemeral:
+                    type: boolean
+                at:
+                    type: string
+                    format: date-time
+        b221.v1.Claim:
+            type: object
+            properties:
+                text:
+                    type: string
+                refs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.EvidenceRef'
+                problemId:
+                    type: string
+        b221.v1.Document:
+            type: object
+            properties:
+                docId:
+                    type: string
+                languages:
+                    type: array
+                    items:
+                        type: string
+        b221.v1.Edge:
+            type: object
+            properties:
+                id:
+                    type: string
+                kind:
+                    type: string
+                from:
+                    type: string
+                to:
+                    type: string
+                txnId:
+                    type: string
+                amountMinor:
+                    type: string
+                currency:
+                    type: string
+                bookedAt:
+                    type: string
+                    format: date-time
+                attrs:
+                    type: object
+                    additionalProperties:
+                        type: string
+        b221.v1.Evidence:
+            type: object
+            properties:
+                evidenceId:
+                    type: string
+                kind:
+                    type: string
+                refId:
+                    type: string
+                summary:
+                    type: object
+                    additionalProperties:
+                        type: string
+                status:
+                    type: string
+                createdBy:
+                    type: string
+                createdAt:
+                    type: string
+                    format: date-time
+        b221.v1.EvidenceRef:
+            type: object
+            properties:
+                kind:
+                    type: integer
+                    format: enum
+                id:
+                    type: string
+        b221.v1.Finding:
+            type: object
+            properties:
+                runId:
+                    type: string
+                typology:
+                    type: string
+                claims:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Claim'
+                reportDraftMd:
+                    type: string
+        b221.v1.Graph:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                nodes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Node'
+                edges:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Edge'
+                truncated:
+                    type: boolean
+        b221.v1.Hit:
+            type: object
+            properties:
+                hitId:
+                    type: string
+                kind:
+                    type: string
+                title:
+                    type: string
+                date:
+                    type: string
+                counterparty:
+                    type: string
+                relation:
+                    type: string
+                source:
+                    type: string
+                sourceId:
+                    type: string
+        b221.v1.ListCasesResponse:
+            type: object
+            properties:
+                cases:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Case'
+                nextPageToken:
+                    type: string
+        b221.v1.Name:
+            type: object
+            properties:
+                text:
+                    type: string
+                lang:
+                    type: string
+            description: ============ Adler ============
+        b221.v1.Node:
+            type: object
+            properties:
+                id:
+                    type: string
+                kind:
+                    type: string
+                label:
+                    type: string
+                attrs:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: ============ Observation ============
+        b221.v1.OpenOrAppendRequest:
+            type: object
+            properties:
+                alert:
+                    $ref: '#/components/schemas/b221.v1.Alert'
+        b221.v1.Path:
+            type: object
+            properties:
+                nodeIds:
+                    type: array
+                    items:
+                        type: string
+                edgeIds:
+                    type: array
+                    items:
+                        type: string
+                txnIds:
+                    type: array
+                    items:
+                        type: string
+        b221.v1.SearchRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                name:
+                    type: string
+                nameLang:
+                    type: string
+                idNoHash:
+                    type: string
+                companyNo:
+                    type: string
+                kinds:
+                    type: array
+                    items:
+                        type: string
+            description: ============ Radix ============
+        b221.v1.SearchResult:
+            type: object
+            properties:
+                hits:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Hit'
+        b221.v1.StartInvestigationRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                question:
+                    type: string
+            description: ============ Copilot ============
+        b221.v1.Subject:
+            type: object
+            properties:
+                names:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Name'
+                idNoHash:
+                    type: string
+                accounts:
+                    type: array
+                    items:
+                        type: string
+        b221.v1.SubmitReviewRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                recommendation:
+                    type: string
+                note:
+                    type: string
+                expectedVersion:
+                    type: string
+        b221.v1.TraceFundsRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                fromAccount:
+                    type: string
+                toAccount:
+                    type: string
+                since:
+                    type: string
+                    format: date-time
+                until:
+                    type: string
+                    format: date-time
+                minAmountMinor:
+                    type: string
+                currency:
+                    type: string
+                maxHops:
+                    type: integer
+                    format: int32
+                maxPaths:
+                    type: integer
+                    format: int32
+        b221.v1.TraceFundsResponse:
+            type: object
+            properties:
+                paths:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/b221.v1.Path'
+                truncated:
+                    type: boolean
+        b221.v1.Txn:
+            type: object
+            properties:
+                txnId:
+                    type: string
+                fromAccount:
+                    type: string
+                toAccount:
+                    type: string
+                amountMinor:
+                    type: string
+                currency:
+                    type: string
+                bookedAt:
+                    type: string
+                    format: date-time
+        b221.v1.VerifyAuditResponse:
+            type: object
+            properties:
+                ok:
+                    type: boolean
+                events:
+                    type: string
+                brokenAtSeq:
+                    type: string
+tags:
+    - name: Investigation

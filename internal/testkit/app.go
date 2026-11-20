@@ -1,0 +1,107 @@
+package testkit
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"testing"
+	"time"
+
+	v1 "github.com/yourname/b221/api/b221/v1"
+	"github.com/yourname/b221/internal/biz/adler"
+	"github.com/yourname/b221/internal/biz/observation"
+	"github.com/yourname/b221/internal/biz/radix"
+	"github.com/yourname/b221/internal/conf"
+	"github.com/yourname/b221/internal/data"
+	"github.com/yourname/b221/internal/data/memory"
+	"github.com/yourname/b221/internal/server"
+	"github.com/yourname/b221/internal/service"
+
+	"github.com/go-kratos/kratos/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+// App is an in-process HTTP and gRPC server on port 0.
+type App struct {
+	HTTP   string
+	GRPC   string
+	Client v1.InvestigationClient
+	Conn   *grpc.ClientConn
+	stop   func() error
+}
+
+// Close stops the process.
+func (a *App) Close() {
+	if a.Conn != nil {
+		_ = a.Conn.Close()
+	}
+	if a.stop != nil {
+		_ = a.stop()
+	}
+}
+
+// NewInProcApp listens on 127.0.0.1:0 and uses TestSecret.
+func NewInProcApp(t *testing.T) *App {
+	t.Helper()
+	sc := LoadScenario(t)
+	clock := FixedClock(sc.Now.UTC())
+	ids := NewSeqIDGen()
+	st := memory.NewStore()
+	obs := observation.New(st, st, st, st, clock)
+	fx := data.LoadRadixFixture()
+	rad := radix.New(fx, st, st, st, clock, ids)
+	adl := adler.New(st, st, st, st.Alerts(), st, obs, clock, ids)
+	svc := service.NewInvestigationService(adl, obs, rad)
+	bc := &conf.Server{
+		Http: &conf.Server_HTTP{Addr: "127.0.0.1:0", Timeout: durationpb.New(10 * time.Second)},
+		Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0", Timeout: durationpb.New(10 * time.Second)},
+	}
+	hs := server.NewHTTPServer(bc, TestSecret, TestAudience, svc)
+	gs := server.NewGRPCServer(bc, TestSecret, TestAudience, svc)
+	httpEp, err := hs.Endpoint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	grpcEp, err := gs.Endpoint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	app := kratos.New(kratos.Logger(logger), kratos.Server(gs, hs))
+	errCh := make(chan error, 1)
+	go func() { errCh <- app.Run() }()
+	deadline := time.Now().Add(5 * time.Second)
+	var resp *http.Response
+	for {
+		resp, err = http.Get(httpEp.String() + "/healthz")
+		if err == nil {
+			resp.Body.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("healthz: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	conn, err := grpc.NewClient(grpcEp.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := &App{
+		HTTP:   httpEp.String(),
+		GRPC:   grpcEp.Host,
+		Client: v1.NewInvestigationClient(conn),
+		Conn:   conn,
+		stop:   app.Stop,
+	}
+	t.Cleanup(func() {
+		out.Close()
+		select {
+		case <-errCh:
+		case <-time.After(5 * time.Second):
+		}
+	})
+	return out
+}

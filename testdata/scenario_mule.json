@@ -1,0 +1,203 @@
+{
+  "tenant": "bank-hk-01",
+  "now": "2026-03-16T09:00:00+08:00",
+  "seed_alerts": [
+    {
+      "alert_id": "AL-0",
+      "tenant_id": "bank-hk-01",
+      "source": "case_system",
+      "case_key": "TH004",
+      "occurred_at": "2026-03-01T12:00:00+08:00",
+      "subjects": [
+        {
+          "names": [{ "text": "SOMCHAI K.", "lang": "en" }],
+          "id_no_hash": "h-th-77",
+          "accounts": ["TH004"]
+        }
+      ],
+      "txns": [
+        {
+          "txn_id": "t9",
+          "from_account": "TH999",
+          "to_account": "TH004",
+          "amount_minor": 1200000,
+          "currency": "HKD",
+          "booked_at": "2026-03-01T11:00:00+08:00"
+        }
+      ]
+    }
+  ],
+  "alerts": [
+    {
+      "alert_id": "AL-1",
+      "tenant_id": "bank-hk-01",
+      "source": "payment_message",
+      "case_key": "HK001",
+      "occurred_at": "2026-03-15T10:05:00+08:00",
+      "subjects": [
+        {
+          "names": [
+            { "text": "张伟", "lang": "zh" },
+            { "text": "ZHANG Wei", "lang": "en" }
+          ],
+          "id_no_hash": "h-hk-01",
+          "accounts": ["HK001"]
+        }
+      ],
+      "txns": [
+        {
+          "txn_id": "t1",
+          "from_account": "HK001",
+          "to_account": "HK002",
+          "amount_minor": 5000000,
+          "currency": "HKD",
+          "booked_at": "2026-03-15T10:00:00+08:00"
+        }
+      ],
+      "documents": [{ "doc_id": "doc-88", "languages": ["zh", "en"] }]
+    },
+    {
+      "alert_id": "AL-2",
+      "tenant_id": "bank-hk-01",
+      "source": "core",
+      "case_key": "HK001",
+      "occurred_at": "2026-03-15T10:45:00+08:00",
+      "subjects": [
+        {
+          "names": [
+            { "text": "陈美玲", "lang": "zh" },
+            { "text": "CHAN Mei Ling", "lang": "en" }
+          ],
+          "id_no_hash": "h-hk-02",
+          "accounts": ["HK002"]
+        },
+        {
+          "names": [
+            { "text": "Lucky Star Trading Ltd", "lang": "en" },
+            { "text": "吉星贸易有限公司", "lang": "zh" }
+          ],
+          "id_no_hash": "br-5566",
+          "accounts": ["HK003"]
+        }
+      ],
+      "txns": [
+        {
+          "txn_id": "t1",
+          "from_account": "HK001",
+          "to_account": "HK002",
+          "amount_minor": 5000000,
+          "currency": "HKD",
+          "booked_at": "2026-03-15T10:00:00+08:00"
+        },
+        {
+          "txn_id": "t2",
+          "from_account": "HK002",
+          "to_account": "HK003",
+          "amount_minor": 2400000,
+          "currency": "HKD",
+          "booked_at": "2026-03-15T10:12:00+08:00"
+        },
+        {
+          "txn_id": "t3",
+          "from_account": "HK002",
+          "to_account": "HK003",
+          "amount_minor": 2500000,
+          "currency": "HKD",
+          "booked_at": "2026-03-15T10:15:00+08:00"
+        },
+        {
+          "txn_id": "t4",
+          "from_account": "HK003",
+          "to_account": "TH004",
+          "amount_minor": 4850000,
+          "currency": "HKD",
+          "booked_at": "2026-03-15T10:40:00+08:00"
+        },
+        {
+          "txn_id": "t5",
+          "from_account": "HK003",
+          "to_account": "HK005",
+          "amount_minor": 3000000,
+          "currency": "HKD",
+          "booked_at": "2026-03-15T09:50:00+08:00"
+        }
+      ]
+    },
+    {
+      "alert_id": "AL-1",
+      "_comment": "完全重复投递",
+      "tenant_id": "bank-hk-01",
+      "source": "payment_message",
+      "case_key": "HK001",
+      "occurred_at": "2026-03-15T10:05:00+08:00",
+      "subjects": [],
+      "txns": []
+    },
+    {
+      "alert_id": "AL-3",
+      "tenant_id": "bank-hk-01",
+      "source": "screening",
+      "case_key": "HK001",
+      "occurred_at": "2026-03-15T11:00:00+08:00",
+      "subjects": [
+        {
+          "names": [{ "text": "ZHANG WEI", "lang": "en" }],
+          "id_no_hash": "",
+          "accounts": []
+        }
+      ],
+      "txns": []
+    }
+  ],
+  "poison": ["{not json", "{\"alert_id\":\"\",\"tenant_id\":\"bank-hk-01\"}"],
+  "radix": [
+    {
+      "hit_id": "H-12",
+      "match_norm": "张伟",
+      "kind": "litigation",
+      "title": "(2024)粤0304民初12345号 合同纠纷",
+      "date": "2024-06-01",
+      "counterparty": "张伟",
+      "relation": "被告",
+      "source": "cn-court-fixture",
+      "source_id": "CN-LIT-12345"
+    },
+    {
+      "hit_id": "H-77",
+      "match_norm": "luckystartradingltd",
+      "kind": "sanction",
+      "title": "Shareholder Golden Dragon Holdings on sanctions list (fixture)",
+      "date": "2025-11-20",
+      "counterparty": "Lucky Star Trading Ltd",
+      "relation": "shareholder 60%",
+      "source": "sanction-fixture",
+      "source_id": "SAN-GDH-001"
+    }
+  ],
+  "radix_unavailable_trigger": "UNAVAILABLE_TRIGGER",
+  "claims": {
+    "bad_amount": {
+      "text": "张伟账户 HK001 向 HK002 转账 HKD 80,000",
+      "refs": [{ "kind": "TXN", "id": "t1" }]
+    },
+    "good": [
+      {
+        "text": "HK001 于 10:00 向 HK002 转账 HKD 50,000",
+        "refs": [{ "kind": "TXN", "id": "t1" }]
+      },
+      {
+        "text": "HK002 在 3 分钟内分两笔共 HKD 49,000 转入 HK003",
+        "refs": [{ "kind": "TXN", "id": "t2" }, { "kind": "TXN", "id": "t3" }]
+      },
+      {
+        "text": "HK003 随后向泰国账户 TH004 转出 HKD 48,500",
+        "refs": [{ "kind": "TXN", "id": "t4" }]
+      },
+      {
+        "text": "HK003 户主的股东疑似在制裁名单上",
+        "refs": [{ "kind": "EVIDENCE", "id": "$RADIX_EVIDENCE_ID" }]
+      }
+    ],
+    "uncited": { "text": "整体呈现分层洗钱特征", "refs": [] }
+  }
+}

@@ -1,0 +1,33 @@
+server:
+  http:
+    addr: "0.0.0.0:8000"
+    timeout: 10s
+  grpc:
+    addr: "0.0.0.0:9000"
+    timeout: 10s
+  agent:
+    addr: "0.0.0.0:8100"
+    timeout: 30s
+auth:
+  dev_secret: "${B221_DEV_JWT_SECRET:dev-only-change-me}"
+  user_audience: b221-api
+  agent_audience: b221-agent
+  allowed_agents:
+    - agent-sim
+  delegation_ttl: 600s
+kafka:
+  enabled: false
+  brokers:
+    - "127.0.0.1:19092"
+  group: b221-ingest
+  alert_topic: alerts.v1
+  dlq_topic: alerts.dlq.v1
+  max_retries: 3
+agent:
+  endpoint: http://127.0.0.1:7000
+  timeout: 3s
+watch:
+  heartbeat: 15s
+  max_lifetime: 1800s
+demo:
+  seed_fixture: ""

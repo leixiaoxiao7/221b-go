@@ -1,0 +1,222 @@
+syntax = "proto3";
+
+package b221.v1;
+
+option go_package = "github.com/yourname/b221/api/b221/v1;v1";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// ============ service ============
+service Investigation {
+  // --- Adler ---
+  rpc OpenOrAppend(OpenOrAppendRequest) returns (CaseAck) {
+    option (google.api.http) = { post: "/v1/cases/ingest" body: "*" };   // 需要 ingestor 角色
+  }
+  rpc ListCases(ListCasesRequest) returns (ListCasesResponse) {
+    option (google.api.http) = { get: "/v1/cases" };
+  }
+  rpc GetCase(GetCaseRequest) returns (Case) {
+    option (google.api.http) = { get: "/v1/cases/{case_id}" };
+  }
+  rpc AdoptHit(AdoptHitRequest) returns (Evidence) {
+    option (google.api.http) = { post: "/v1/cases/{case_id}/evidence/adopt" body: "*" };
+  }
+  rpc SubmitReview(SubmitReviewRequest) returns (Case) {
+    option (google.api.http) = { post: "/v1/cases/{case_id}/review/submit" body: "*" };
+  }
+  rpc ApproveReview(ApproveReviewRequest) returns (Case) {
+    option (google.api.http) = { post: "/v1/cases/{case_id}/review/approve" body: "*" };
+  }
+  rpc VerifyAudit(VerifyAuditRequest) returns (VerifyAuditResponse) {
+    option (google.api.http) = { get: "/v1/cases/{case_id}/audit/verify" };
+  }
+  // --- Observation ---
+  rpc GetGraph(GetGraphRequest) returns (Graph) {
+    option (google.api.http) = { get: "/v1/cases/{case_id}/graph" };
+  }
+  rpc TraceFunds(TraceFundsRequest) returns (TraceFundsResponse) {
+    option (google.api.http) = { post: "/v1/cases/{case_id}/trace" body: "*" };
+  }
+  // --- Radix ---
+  rpc Search(SearchRequest) returns (SearchResult) {
+    option (google.api.http) = { post: "/v1/radix/search" body: "*" };
+  }
+  // --- Copilot ---
+  rpc StartInvestigation(StartInvestigationRequest) returns (AgentRun) {
+    option (google.api.http) = { post: "/v1/cases/{case_id}/investigate" body: "*" };
+  }
+  rpc ProposeFinding(ProposeFindingRequest) returns (FindingVerdict);   // 不挂 HTTP：只走 gRPC 和 MCP
+  // --- 白板实时流（HTTP 侧为 SSE）---
+  rpc WatchCase(WatchCaseRequest) returns (stream CaseEvent) {
+    option (google.api.http) = { get: "/v1/cases/{case_id}/events" };   // ?after_seq=N
+  }
+}
+
+// ============ Adler ============
+message Name { string text = 1; string lang = 2; }          // lang: zh / en / th
+message Subject {
+  repeated Name names = 1;
+  string id_no_hash = 2;                                     // 证件号哈希；不传明文
+  repeated string accounts = 3;
+}
+message Txn {
+  string txn_id = 1;
+  string from_account = 2;
+  string to_account = 3;
+  int64 amount_minor = 4;                                    // 50,000.00 HKD = 5000000
+  string currency = 5;                                       // ISO 4217
+  google.protobuf.Timestamp booked_at = 6;
+}
+message Document { string doc_id = 1; repeated string languages = 2; }
+message Alert {
+  string alert_id = 1;
+  string tenant_id = 2;
+  string source = 3;          // core | screening | kyc | case_system | payment_message
+  string case_key = 4;        // 并案键，通常是主账户
+  google.protobuf.Timestamp occurred_at = 5;
+  repeated Subject subjects = 6;
+  repeated Txn txns = 7;
+  repeated Document documents = 8;
+}
+message OpenOrAppendRequest { Alert alert = 1; }
+message CaseAck { string case_id = 1; string outcome = 2; }  // created | appended
+
+enum CaseState {
+  CASE_STATE_UNSPECIFIED = 0;
+  CASE_STATE_NEW = 1;
+  CASE_STATE_INVESTIGATING = 2;
+  CASE_STATE_WAITING_HUMAN = 3;      // Later 才用，先占位
+  CASE_STATE_PENDING_REVIEW = 4;
+  CASE_STATE_PENDING_APPROVAL = 5;
+  CASE_STATE_CLOSED_STR = 6;
+  CASE_STATE_CLOSED_FP = 7;
+}
+message Evidence {
+  string evidence_id = 1;
+  string kind = 2;             // alert | hit | screening
+  string ref_id = 3;           // alert_id / radix source_id
+  map<string, string> summary = 4;   // 已脱敏
+  string status = 5;           // ok | retrieved | adopted | failed
+  string created_by = 6;       // system | user:alice | agent:agent-sim(for user:alice)
+  google.protobuf.Timestamp created_at = 7;
+}
+message Case {
+  string case_id = 1;
+  string tenant_id = 2;
+  string case_key = 3;
+  CaseState state = 4;
+  int64 version = 5;
+  repeated Evidence evidence = 6;
+  Finding finding = 7;
+  string submitted_by = 8;
+  string recommendation = 9;   // STR | FP
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+message GetCaseRequest { string case_id = 1; }
+message ListCasesRequest { CaseState state = 1; int32 page_size = 2; string page_token = 3; }
+message ListCasesResponse { repeated Case cases = 1; string next_page_token = 2; }
+message AdoptHitRequest { string case_id = 1; string hit_id = 2; }
+message SubmitReviewRequest { string case_id = 1; string recommendation = 2; string note = 3; int64 expected_version = 4; }
+message ApproveReviewRequest { string case_id = 1; string decision = 2; string note = 3; int64 expected_version = 4; } // APPROVE | RETURN
+message VerifyAuditRequest { string case_id = 1; }
+message VerifyAuditResponse { bool ok = 1; int64 events = 2; int64 broken_at_seq = 3; }
+
+// ============ Observation ============
+message Node { string id = 1; string kind = 2; string label = 3; map<string, string> attrs = 4; } // subject | account
+message Edge {
+  string id = 1;
+  string kind = 2;             // owns | transacted | same_name_candidate
+  string from = 3;
+  string to = 4;
+  string txn_id = 5;
+  int64 amount_minor = 6;
+  string currency = 7;
+  google.protobuf.Timestamp booked_at = 8;
+  map<string, string> attrs = 9;
+}
+message Path { repeated string node_ids = 1; repeated string edge_ids = 2; repeated string txn_ids = 3; }
+message Graph { string case_id = 1; repeated Node nodes = 2; repeated Edge edges = 3; bool truncated = 4; }
+message GetGraphRequest { string case_id = 1; string center_node_id = 2; int32 max_hops = 3; }
+message TraceFundsRequest {
+  string case_id = 1;
+  string from_account = 2;
+  string to_account = 3;       // 为空表示开放式追踪
+  google.protobuf.Timestamp since = 4;
+  google.protobuf.Timestamp until = 5;
+  int64 min_amount_minor = 6;
+  string currency = 7;
+  int32 max_hops = 8;
+  int32 max_paths = 9;
+}
+message TraceFundsResponse { repeated Path paths = 1; bool truncated = 2; }
+
+// ============ Radix ============
+message SearchRequest { string case_id = 1; string name = 2; string name_lang = 3; string id_no_hash = 4; string company_no = 5; repeated string kinds = 6; }
+message Hit {
+  string hit_id = 1;
+  string kind = 2;             // litigation | asset | company | pep | sanction | kyc
+  string title = 3;
+  string date = 4;
+  string counterparty = 5;
+  string relation = 6;
+  string source = 7;
+  string source_id = 8;
+}
+message SearchResult { repeated Hit hits = 1; }
+
+// ============ Copilot ============
+message StartInvestigationRequest { string case_id = 1; string question = 2; }
+message AgentRun {
+  string run_id = 1;
+  string case_id = 2;
+  string thread_id = 3;        // == case_id
+  string status = 4;           // accepted | completed | failed
+  google.protobuf.Timestamp started_at = 5;
+}
+message EvidenceRef {
+  enum Kind { KIND_UNSPECIFIED = 0; KIND_TXN = 1; KIND_NODE = 2; KIND_EVIDENCE = 3; }
+  Kind kind = 1;
+  string id = 2;
+}
+message Claim { string text = 1; repeated EvidenceRef refs = 2; string problem_id = 3; }
+message Finding { string run_id = 1; string typology = 2; repeated Claim claims = 3; string report_draft_md = 4; }
+message ProposeFindingRequest { string case_id = 1; Finding finding = 2; }
+message ClaimIssue { int32 claim_index = 1; string reason = 2; string detail = 3; }
+message FindingVerdict { bool accepted = 1; repeated ClaimIssue issues = 2; }
+
+// ============ Feed ============
+message WatchCaseRequest { string case_id = 1; int64 after_seq = 2; }
+message CaseEvent {
+  int64 seq = 1;               // 临时事件为 0
+  string case_id = 2;
+  string type = 3;
+  string actor_sub = 4;
+  string actor_act = 5;
+  string payload_json = 6;
+  bool ephemeral = 7;
+  google.protobuf.Timestamp at = 8;
+}
+
+// ============ Errors（reason 字符串 = 枚举名）============
+enum ErrorReason {
+  ERROR_REASON_UNSPECIFIED = 0;
+  INVALID_ARGUMENT = 1;          // 400
+  INVALID_ALERT = 2;             // 400，Kafka 侧不重试
+  QUERY_BUDGET_EXCEEDED = 3;     // 400
+  UNAUTHENTICATED = 4;           // 401
+  FORBIDDEN_CASE = 5;            // 403
+  ROLE_REQUIRED = 6;             // 403
+  FOUR_EYES_VIOLATION = 7;       // 403
+  CASE_NOT_FOUND = 8;            // 404
+  HIT_NOT_FOUND = 9;             // 404
+  CASE_VERSION_CONFLICT = 10;    // 409
+  ILLEGAL_STATE_TRANSITION = 11; // 409
+  CLAIM_UNCITED = 12;            // 用在 FindingVerdict.issues
+  CLAIM_REF_NOT_IN_CASE = 13;
+  CLAIM_AMOUNT_MISMATCH = 14;
+  RADIX_UNAVAILABLE = 15;        // 503
+  AGENT_UNAVAILABLE = 16;        // 503
+  INTERNAL = 17;                 // 500，message 固定为 "internal error"
+}

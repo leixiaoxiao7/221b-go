@@ -1,0 +1,17 @@
+---
+description: 221b-go 只使用冻结的一份 proto
+globs: "**/*.proto"
+alwaysApply: false
+---
+
+# Proto
+
+只允许 `api/b221/v1/investigation.proto`。不要拆成 adler.proto、observation.proto、radix.proto。
+
+package 是 `b221.v1`。`option go_package` 指向 `github.com/yourname/b221/api/b221/v1;v1`。
+
+HTTP 路径不用冒号动词，用 `/v1/cases/{case_id}/...`。`WatchCase` 保持 server-streaming。
+
+字段编号、消息名、RPC 名以 complete 文档 §5.1 为准，不增删。需要变更时停止并说明，不直接改。
+
+改完运行 `make api`。不手改 `*.pb.go`。

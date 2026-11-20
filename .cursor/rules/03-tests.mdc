@@ -1,0 +1,16 @@
+---
+description: 221b-go 测试名和剧本数据不得改
+globs: "**/*_test.go"
+alwaysApply: false
+---
+
+# 测试
+
+测试方案在仓库根 `opus-5.5-complete.md` 的「文件二」。
+
+- 测试函数名与方案编号一字不差，不得改名、不得合并。
+- 业务数据只用 `testdata/scenario_mule.json`。
+- 时间用 `FixedClock`，ID 用 `SeqIDGen`（`case-1`、`run-1`）。
+- 不依赖外部服务。Kafka 用 franz-go `kfake`。MCP 用 `httptest`。agent 用 agent-sim 或 fake runner。
+- 门禁：`go test -race -count=1 ./...`。`internal/biz/...` 覆盖率不低于 80%。
+- 先写该里程碑的测试，再写实现。

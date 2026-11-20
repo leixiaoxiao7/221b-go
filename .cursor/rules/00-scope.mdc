@@ -1,0 +1,15 @@
+---
+description: 221b-go 只按 opus-5.5-complete 的一个里程碑开发
+alwaysApply: true
+---
+
+# 范围
+
+规范唯一来源：仓库根目录 `opus-5.5-complete.md`（「文件一」开发方案 + 「文件二」测试方案）。冲突时以 §5 冻结契约为准。`opus-5.5.md` 只作背景。不要用 `开发计划.md`（旧版、依赖上级 `techs/`/`examples/`）。不得实现 complete 已删掉的能力（守恒过滤、request_human、实体合并、特征打分、playbook、9 个 MCP 工具）。
+
+- 一次只实现用户指定的里程碑（M0–M5）。未指定时停下来问，不自行开下一阶段。
+- M0–M5 禁止：PostgreSQL、pgx、Neo4j、Keycloak、mTLS、SPIFFE、Redis、银行 HTTP、前端、Python、LangGraph、wire、Ent、MySQL。
+- 冻结的名字、字段、函数签名、测试函数名不得改。必须改时先说明原因并停止。
+- 只用 complete §3 白名单依赖。先 `go get 模块@版本`，再用 `go doc` 核对。拿不准的 API 写最小实现并标 `// VERIFY:`。
+- 生成的 `*.pb.go` 不手改。改 proto 后运行 `make api`。
+- 完成标准：该里程碑 DoD 命令全绿，贴出 `go test -race` 输出。

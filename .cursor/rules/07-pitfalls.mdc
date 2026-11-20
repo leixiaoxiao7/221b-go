@@ -1,0 +1,16 @@
+---
+description: complete 文档 §8 坑点
+alwaysApply: true
+---
+
+# 坑点（§8）
+
+1. Kratos HTTP 超时配置 10 秒，不是默认 1 秒。
+2. `Handle` 原生路由不经 middleware；鉴权用 Filter/Wrap。
+3. MCP `Stateless: true`（go-sdk ≥ v1.7）。
+4. Kafka：处理成功再提交；DLQ 失败则不提交。
+5. memory tx：tx 内 repo 不再加锁；事件在提交并解锁后发布。
+6. 重复告警也要调用幂等 `Projector.Project`。
+7. 哈希链 payload 用 json；`time.Time` 统一 UTC。
+8. 不手改 `*.pb.go`；proto 改后 `make api`。
+9. 不实现 Later 清单。
