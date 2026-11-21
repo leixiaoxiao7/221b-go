@@ -497,6 +497,33 @@ func minID(a, b string) string {
 	return b
 }
 
+// GetCaseMembers returns the list of nodes that belong to a case.
+func (u *Usecase) GetCaseMembers(ctx context.Context, tenant, caseID string) ([]model.Node, error) {
+	c, err := u.cases.Get(ctx, tenant, caseID)
+	if err != nil {
+		return nil, err
+	}
+	if err := biz.CanReadCase(ctx, c); err != nil {
+		return nil, err
+	}
+
+	memberIDs, err := u.graph.CaseMembers(ctx, tenant, caseID)
+	if err != nil {
+		return nil, err
+	}
+
+	nodes := make([]model.Node, 0, len(memberIDs))
+	for _, id := range memberIDs {
+		if n, ok, err := u.graph.GetNode(ctx, tenant, id); err != nil {
+			return nil, err
+		} else if ok {
+			nodes = append(nodes, n)
+		}
+	}
+
+	return nodes, nil
+}
+
 func maxID(a, b string) string {
 	if a > b {
 		return a

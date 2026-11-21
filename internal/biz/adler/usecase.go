@@ -127,6 +127,61 @@ func (u *Usecase) List(ctx context.Context, tenant string, state model.CaseState
 	return u.cases.List(ctx, tenant, state, pageSize, token)
 }
 
+// RegisterHitEvidence creates an evidence entry for a radix search hit.
+func (u *Usecase) RegisterHitEvidence(ctx context.Context, tenant, caseID, hitID, sourceID string) (string, error) {
+	var evidenceID string
+	err := u.tx.InTx(ctx, func(ctx context.Context) error {
+		c, err := u.cases.Get(ctx, tenant, caseID)
+		if err != nil {
+			return err
+		}
+
+		now := u.clock.Now().UTC()
+		evidenceID = u.ids.New("ev")
+		sub, act := actor(ctx)
+
+		evd := model.Evidence{
+			ID:     evidenceID,
+			Kind:   "hit",
+			RefID:  sourceID,
+			Summary: map[string]string{
+				"hit_id": hitID,
+				"source": "radix",
+			},
+			Status:    "retrieved",
+			CreatedBy: createdBy(sub, act),
+			CreatedAt: now,
+		}
+
+		c.Evidence = append(c.Evidence, evd)
+		c.UpdatedAt = now
+
+		if err := u.cases.Save(ctx, c, c.Version); err != nil {
+			return err
+		}
+
+		return u.append(ctx, c, "evidence.added", sub, act, now, map[string]any{
+			"evidence_id": evidenceID,
+			"kind":        "hit",
+			"status":      "retrieved",
+		})
+	})
+
+	return evidenceID, err
+}
+
+// GetCase loads a case by tenant and id, checking authorization.
+func (u *Usecase) GetCase(ctx context.Context, tenant, caseID string) (*model.Case, error) {
+	c, err := u.cases.Get(ctx, tenant, caseID)
+	if err != nil {
+		return nil, err
+	}
+	if err := biz.CanReadCase(ctx, c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
 func (u *Usecase) append(ctx context.Context, c *model.Case, typ, sub, act string, at time.Time, payload map[string]any) error {
 	return u.feed.Append(ctx, &model.Event{
 		TenantID: c.TenantID,
@@ -187,4 +242,14 @@ func actor(ctx context.Context) (string, string) {
 		return "system", ""
 	}
 	return p.Sub, p.Act
+}
+
+func createdBy(sub, act string) string {
+	if sub == "system" {
+		return "system"
+	}
+	if act == "" {
+		return "user:" + sub
+	}
+	return "agent:" + act + "(for user:" + sub + ")"
 }

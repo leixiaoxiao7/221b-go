@@ -3,17 +3,19 @@ package errs
 import kerr "github.com/go-kratos/kratos/v3/errors"
 
 const (
-	ReasonInvalidArgument     = "INVALID_ARGUMENT"
-	ReasonInvalidAlert        = "INVALID_ALERT"
-	ReasonQueryBudgetExceeded = "QUERY_BUDGET_EXCEEDED"
-	ReasonUnauthenticated     = "UNAUTHENTICATED"
-	ReasonForbiddenCase       = "FORBIDDEN_CASE"
-	ReasonRoleRequired        = "ROLE_REQUIRED"
-	ReasonCaseNotFound        = "CASE_NOT_FOUND"
-	ReasonHitNotFound         = "HIT_NOT_FOUND"
-	ReasonCaseVersionConflict = "CASE_VERSION_CONFLICT"
-	ReasonRadixUnavailable    = "RADIX_UNAVAILABLE"
-	ReasonInternal            = "INTERNAL"
+	ReasonInvalidArgument         = "INVALID_ARGUMENT"
+	ReasonInvalidAlert            = "INVALID_ALERT"
+	ReasonQueryBudgetExceeded     = "QUERY_BUDGET_EXCEEDED"
+	ReasonUnauthenticated         = "UNAUTHENTICATED"
+	ReasonForbiddenCase           = "FORBIDDEN_CASE"
+	ReasonRoleRequired            = "ROLE_REQUIRED"
+	ReasonCaseNotFound            = "CASE_NOT_FOUND"
+	ReasonHitNotFound             = "HIT_NOT_FOUND"
+	ReasonCaseVersionConflict     = "CASE_VERSION_CONFLICT"
+	ReasonIllegalStateTransition  = "ILLEGAL_STATE_TRANSITION"
+	ReasonRadixUnavailable        = "RADIX_UNAVAILABLE"
+	ReasonAgentUnavailable        = "AGENT_UNAVAILABLE"
+	ReasonInternal                = "INTERNAL"
 )
 
 func InvalidArgument(message string) error {
@@ -56,9 +58,24 @@ func RadixUnavailable() error {
 	return kerr.ServiceUnavailable(ReasonRadixUnavailable, "radix unavailable")
 }
 
+func AgentUnavailable() error {
+	return kerr.ServiceUnavailable(ReasonAgentUnavailable, "agent unavailable")
+}
+
+func IllegalStateTransition() error {
+	return kerr.Conflict(ReasonIllegalStateTransition, "illegal state transition")
+}
+
 func Internal() error {
 	return kerr.InternalServer(ReasonInternal, "internal error")
 }
+
+// Exported error variables for easy comparison
+var (
+	ErrCaseNotFound            = CaseNotFound()
+	ErrIllegalStateTransition  = IllegalStateTransition()
+	ErrAgentUnavailable        = AgentUnavailable()
+)
 
 // Reason returns the stable Kratos reason string.
 func Reason(err error) string {
