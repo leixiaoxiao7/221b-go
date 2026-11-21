@@ -3,7 +3,7 @@ package adler
 import (
 	"context"
 
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 // TxManager runs a function inside a memory transaction.

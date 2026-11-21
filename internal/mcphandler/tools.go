@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/yourname/b221/internal/biz/adler"
-	"github.com/yourname/b221/internal/biz/copilot"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/biz/observation"
-	"github.com/yourname/b221/internal/biz/radix"
-	"github.com/yourname/b221/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/copilot"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/observation"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 )
 
 // Tools provides MCP tool implementations.

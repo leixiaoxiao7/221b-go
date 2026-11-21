@@ -1,6 +1,6 @@
 package memory
 
-import "github.com/yourname/b221/internal/biz/model"
+import "github.com/leixiaoxiao7/221b-go/internal/biz/model"
 
 func cloneCase(c *model.Case) *model.Case {
 	if c == nil {

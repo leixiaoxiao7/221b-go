@@ -3,7 +3,7 @@ package memory
 import (
 	"sync"
 
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 const hubBuffer = 256

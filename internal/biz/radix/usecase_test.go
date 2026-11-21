@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/yourname/b221/internal/biz/errs"
-	"github.com/yourname/b221/internal/biz/radix"
-	"github.com/yourname/b221/internal/testkit"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 )
 
 func TestSearch_KindsWhitelist(t *testing.T) {

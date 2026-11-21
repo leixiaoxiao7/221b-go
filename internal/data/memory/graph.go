@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 // UpsertNode inserts or replaces a node.
@@ -219,4 +219,9 @@ func removeID(ids []string, id string) []string {
 		}
 	}
 	return ids
+}
+
+// NewGraphRepo returns a graph repo backed by the store.
+func NewGraphRepo(s *Store) *Store {
+	return s
 }

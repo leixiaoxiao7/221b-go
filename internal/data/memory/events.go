@@ -3,8 +3,8 @@ package memory
 import (
 	"context"
 
-	"github.com/yourname/b221/internal/biz/errs"
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 // Append assigns the next per-case sequence and buffers the event until commit.
@@ -60,4 +60,9 @@ func (s *Store) ListAfter(ctx context.Context, tenant, caseID string, afterSeq i
 // ListAll returns every persisted event for the case, in sequence order.
 func (s *Store) ListAll(ctx context.Context, tenant, caseID string) ([]model.Event, error) {
 	return s.ListAfter(ctx, tenant, caseID, 0, 0)
+}
+
+// NewEventStore returns an event store backed by the store.
+func NewEventStore(s *Store) *Store {
+	return s
 }

@@ -2,12 +2,14 @@ package authn
 
 import (
 	"errors"
+	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/yourname/b221/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 )
 
 const userAudience = "b221-api"
@@ -42,31 +44,68 @@ func Issue(secret, audience string, p principal.Principal, exp time.Time) (strin
 }
 
 // Parse validates a bearer token or a raw token.
-func Parse(raw, secret, audience string) (principal.Principal, error) {
+func Parse(logger *slog.Logger, raw, secret, audience string) (principal.Principal, error) {
 	raw = strings.TrimSpace(raw)
 	raw = strings.TrimPrefix(raw, "Bearer ")
 	raw = strings.TrimSpace(raw)
-	if raw == "" || secret == "" {
+
+	if logger != nil {
+		logTokenValidation(logger, raw)
+	}
+
+	if raw == "" {
+		if logger != nil {
+			logMissingToken(logger)
+		}
 		return principal.Principal{}, errors.New("missing token")
 	}
+
+	if secret == "" {
+		err := errors.New("missing secret")
+		if logger != nil {
+			logTokenParseError(logger, raw, err)
+		}
+		return principal.Principal{}, err
+	}
+
 	if audience == "" {
 		audience = userAudience
 	}
+
 	claims := &Claims{}
 	token, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
 		if t.Method == nil || t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
-			return nil, errors.New("unexpected signing method")
+			return nil, fmt.Errorf("unexpected signing method: %v", t.Method)
 		}
 		return []byte(secret), nil
 	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithAudience(audience))
-	if err != nil || token == nil || !token.Valid {
-		return principal.Principal{}, errors.New("invalid token")
+
+	if err != nil {
+		if logger != nil {
+			logTokenParseError(logger, raw, err)
+		}
+		return principal.Principal{}, fmt.Errorf("invalid token: %w", err)
 	}
-	return principal.Principal{
+
+	if token == nil || !token.Valid {
+		err := errors.New("token invalid or nil")
+		if logger != nil {
+			logTokenParseError(logger, raw, err)
+		}
+		return principal.Principal{}, err
+	}
+
+	p := principal.Principal{
 		Sub:    claims.Subject,
 		Act:    claims.Act,
 		Tenant: claims.Tenant,
 		Roles:  claims.Roles,
 		CaseID: claims.CaseID,
-	}, nil
+	}
+
+	if logger != nil {
+		logAuthSuccess(logger, p, raw)
+	}
+
+	return p, nil
 }

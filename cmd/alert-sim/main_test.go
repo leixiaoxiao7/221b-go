@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/yourname/b221/api/b221/v1"
+	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
 
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"

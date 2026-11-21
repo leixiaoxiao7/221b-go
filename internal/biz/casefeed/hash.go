@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 // ComputeHash implements the frozen hash formula from §5.2:

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yourname/b221/internal/authn"
-	"github.com/yourname/b221/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/authn"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 )
 
 func main() {

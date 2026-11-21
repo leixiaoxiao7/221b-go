@@ -2,17 +2,18 @@ package authn
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
 
-	"github.com/yourname/b221/internal/biz/errs"
-	"github.com/yourname/b221/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 )
 
 // HTTPFilter authenticates every route except /healthz and /dev/login.
-func HTTPFilter(secret, audience string) func(http.Handler) http.Handler {
+func HTTPFilter(logger *slog.Logger, secret, audience string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodOptions {
@@ -24,8 +25,13 @@ func HTTPFilter(secret, audience string) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			p, err := Parse(r.Header.Get("Authorization"), secret, audience)
+
+			authHeader := r.Header.Get("Authorization")
+			p, err := Parse(logger, authHeader, secret, audience)
 			if err != nil {
+				if logger != nil {
+					logAuthFailure(logger, "UNAUTHENTICATED", authHeader, err)
+				}
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
 				_, _ = w.Write([]byte(`{"code":401,"reason":"UNAUTHENTICATED","message":"unauthenticated"}`))
@@ -37,7 +43,7 @@ func HTTPFilter(secret, audience string) func(http.Handler) http.Handler {
 }
 
 // GRPC reads authorization metadata and stores the principal.
-func GRPC(secret, audience string) middleware.Middleware {
+func GRPC(logger *slog.Logger, secret, audience string) middleware.Middleware {
 	return func(next middleware.Handler) middleware.Handler {
 		return func(ctx context.Context, req any) (any, error) {
 			if secret == "" {
@@ -47,8 +53,11 @@ func GRPC(secret, audience string) middleware.Middleware {
 			if tr, ok := transport.FromServerContext(ctx); ok {
 				header = tr.RequestHeader().Get("authorization")
 			}
-			p, err := Parse(header, secret, audience)
+			p, err := Parse(logger, header, secret, audience)
 			if err != nil {
+				if logger != nil {
+					logAuthFailure(logger, "UNAUTHENTICATED", header, err)
+				}
 				return nil, errs.Unauthenticated()
 			}
 			return next(principal.With(ctx, p), req)

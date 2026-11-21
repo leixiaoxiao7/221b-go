@@ -31,3 +31,7 @@ watch:
   max_lifetime: 1800s
 demo:
   seed_fixture: ""
+log:
+  level: info
+  format: json
+  add_source: true

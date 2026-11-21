@@ -706,7 +706,7 @@ const file_conf_conf_proto_rawDesc = "" +
 	"\theartbeat\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\theartbeat\x12<\n" +
 	"\fmax_lifetime\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\vmaxLifetime\")\n" +
 	"\x04Demo\x12!\n" +
-	"\fseed_fixture\x18\x01 \x01(\tR\vseedFixtureB-Z+github.com/yourname/b221/internal/conf;confb\x06proto3"
+	"\fseed_fixture\x18\x01 \x01(\tR\vseedFixtureB4Z2github.com/leixiaoxiao7/221b-go/internal/conf;confb\x06proto3"
 
 var (
 	file_conf_conf_proto_rawDescOnce sync.Once

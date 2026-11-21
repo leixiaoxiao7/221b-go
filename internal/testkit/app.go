@@ -7,15 +7,16 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/yourname/b221/api/b221/v1"
-	"github.com/yourname/b221/internal/biz/adler"
-	"github.com/yourname/b221/internal/biz/observation"
-	"github.com/yourname/b221/internal/biz/radix"
-	"github.com/yourname/b221/internal/conf"
-	"github.com/yourname/b221/internal/data"
-	"github.com/yourname/b221/internal/data/memory"
-	"github.com/yourname/b221/internal/server"
-	"github.com/yourname/b221/internal/service"
+	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/observation"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
+	"github.com/leixiaoxiao7/221b-go/internal/conf"
+	"github.com/leixiaoxiao7/221b-go/internal/data"
+	"github.com/leixiaoxiao7/221b-go/internal/data/memory"
+	"github.com/leixiaoxiao7/221b-go/internal/server"
+	"github.com/leixiaoxiao7/221b-go/internal/service"
 
 	"github.com/go-kratos/kratos/v3"
 	"google.golang.org/grpc"
@@ -53,7 +54,8 @@ func NewInProcApp(t *testing.T) *App {
 	fx := data.LoadRadixFixture()
 	rad := radix.New(fx, st, st, st, clock, ids)
 	adl := adler.New(st, st, st, st.Alerts(), st, obs, clock, ids)
-	svc := service.NewInvestigationService(adl, obs, rad)
+	verifier := casefeed.NewAuditVerifier(st)
+	svc := service.NewInvestigationService(adl, obs, rad, verifier)
 	bc := &conf.Server{
 		Http: &conf.Server_HTTP{Addr: "127.0.0.1:0", Timeout: durationpb.New(10 * time.Second)},
 		Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0", Timeout: durationpb.New(10 * time.Second)},

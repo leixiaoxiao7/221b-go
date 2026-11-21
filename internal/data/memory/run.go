@@ -2,43 +2,33 @@ package memory
 
 import (
 	"context"
-	"sync"
 
-	"github.com/yourname/b221/internal/biz/copilot"
-	"github.com/yourname/b221/internal/biz/errs"
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/copilot"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
-// RunRepo is an in-memory run repository.
-type RunRepo struct {
-	mu   *sync.RWMutex
-	runs map[string]*model.AgentRun // runID -> run
-	caseRuns map[string]*model.AgentRun // caseID -> active run
+// runRepo wraps Store to implement copilot.RunRepo.
+type runRepo struct {
+	s *Store
 }
 
-// NewRunRepo builds a run repo.
+// NewRunRepo returns a run repo backed by the store.
 func NewRunRepo(store *Store) copilot.RunRepo {
-	return &RunRepo{
-		mu:       store.mu,
-		runs:     make(map[string]*model.AgentRun),
-		caseRuns: make(map[string]*model.AgentRun),
-	}
+	return &runRepo{s: store}
 }
 
 // ActiveByCase finds an active run for a case.
-func (r *RunRepo) ActiveByCase(ctx context.Context, tenant, caseID string) (*model.AgentRun, error) {
-	tx := getTx(ctx)
-	if tx == nil {
-		r.mu.RLock()
-		defer r.mu.RUnlock()
-	}
+func (r *runRepo) ActiveByCase(ctx context.Context, tenant, caseID string) (*model.AgentRun, error) {
+	unlock := r.s.lock(ctx, false)
+	defer unlock()
 
-	run, ok := r.caseRuns[caseID]
+	run, ok := r.s.caseRuns[caseID]
 	if !ok {
-		return nil, errs.ErrCaseNotFound
+		return nil, errs.CaseNotFound()
 	}
 	if run.Status != "accepted" && run.Status != "running" {
-		return nil, errs.ErrCaseNotFound
+		return nil, errs.CaseNotFound()
 	}
 
 	clone := *run
@@ -46,16 +36,13 @@ func (r *RunRepo) ActiveByCase(ctx context.Context, tenant, caseID string) (*mod
 }
 
 // Get retrieves a run by ID.
-func (r *RunRepo) Get(ctx context.Context, runID string) (*model.AgentRun, error) {
-	tx := getTx(ctx)
-	if tx == nil {
-		r.mu.RLock()
-		defer r.mu.RUnlock()
-	}
+func (r *runRepo) Get(ctx context.Context, runID string) (*model.AgentRun, error) {
+	unlock := r.s.lock(ctx, false)
+	defer unlock()
 
-	run, ok := r.runs[runID]
+	run, ok := r.s.runs[runID]
 	if !ok {
-		return nil, errs.ErrCaseNotFound // VERIFY: should be a run-not-found error?
+		return nil, errs.CaseNotFound() // VERIFY: should be a run-not-found error?
 	}
 
 	clone := *run
@@ -63,35 +50,36 @@ func (r *RunRepo) Get(ctx context.Context, runID string) (*model.AgentRun, error
 }
 
 // Save creates or updates a run.
-func (r *RunRepo) Save(ctx context.Context, run *model.AgentRun) error {
-	tx := getTx(ctx)
-	if tx == nil {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-	}
+func (r *runRepo) Save(ctx context.Context, run *model.AgentRun) error {
+	unlock := r.s.lock(ctx, true)
+	defer unlock()
 
-	old, exists := r.runs[run.RunID]
+	tx := txFrom(ctx)
+	old, exists := r.s.runs[run.RunID]
 	clone := *run
-	r.runs[run.RunID] = &clone
+	r.s.runs[run.RunID] = &clone
 
 	if run.Status == "accepted" || run.Status == "running" {
-		r.caseRuns[run.CaseID] = &clone
+		r.s.caseRuns[run.CaseID] = &clone
 	} else if run.Status == "completed" || run.Status == "failed" {
-		delete(r.caseRuns, run.CaseID)
+		delete(r.s.caseRuns, run.CaseID)
 	}
 
 	if tx != nil {
-		tx.addUndo(func() {
+		oldCopy := old
+		runID := run.RunID
+		caseID := run.CaseID
+		tx.undo = append(tx.undo, func() {
 			if exists {
-				r.runs[run.RunID] = old
-				if old.Status == "accepted" || old.Status == "running" {
-					r.caseRuns[old.CaseID] = old
+				r.s.runs[runID] = oldCopy
+				if oldCopy != nil && (oldCopy.Status == "accepted" || oldCopy.Status == "running") {
+					r.s.caseRuns[oldCopy.CaseID] = oldCopy
 				} else {
-					delete(r.caseRuns, old.CaseID)
+					delete(r.s.caseRuns, caseID)
 				}
 			} else {
-				delete(r.runs, run.RunID)
-				delete(r.caseRuns, run.CaseID)
+				delete(r.s.runs, runID)
+				delete(r.s.caseRuns, caseID)
 			}
 		})
 	}

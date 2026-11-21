@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/yourname/b221/internal/biz/casefeed"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/data/memory"
-	"github.com/yourname/b221/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/data/memory"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 )
 
 // T3-05: TestWatch_ReplayAfterSeq - Replay history after given seq

@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/yourname/b221/internal/biz/copilot"
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/copilot"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 // AgentClient implements AgentRunner via REST.

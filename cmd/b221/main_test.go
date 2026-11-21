@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yourname/b221/internal/conf"
+	"github.com/leixiaoxiao7/221b-go/internal/conf"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -27,7 +27,7 @@ func TestHealthz(t *testing.T) {
 		},
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	gs, hs := newServers(bc)
+	gs, hs := newServers(logger, bc)
 	// Endpoint binds the listener. App.Endpoint reads instance without a lock,
 	// so the test takes the address here and then starts the same servers.
 	ep, err := hs.Endpoint()

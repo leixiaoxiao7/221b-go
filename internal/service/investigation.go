@@ -4,13 +4,14 @@ import (
 	"context"
 	"time"
 
-	v1 "github.com/yourname/b221/api/b221/v1"
-	"github.com/yourname/b221/internal/biz"
-	"github.com/yourname/b221/internal/biz/adler"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/biz/observation"
-	"github.com/yourname/b221/internal/biz/radix"
-	"github.com/yourname/b221/internal/pkg/principal"
+	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
+	"github.com/leixiaoxiao7/221b-go/internal/biz"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/observation"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -18,14 +19,15 @@ import (
 // InvestigationService adapts the M1 usecases. Later RPCs stay unimplemented.
 type InvestigationService struct {
 	v1.UnimplementedInvestigationServer
-	adler *adler.Usecase
-	obs   *observation.Usecase
-	radix *radix.Usecase
+	adler    *adler.Usecase
+	obs      *observation.Usecase
+	radix    *radix.Usecase
+	verifier *casefeed.AuditVerifier
 }
 
 // NewInvestigationService returns the transport adapter.
-func NewInvestigationService(a *adler.Usecase, o *observation.Usecase, r *radix.Usecase) *InvestigationService {
-	return &InvestigationService{adler: a, obs: o, radix: r}
+func NewInvestigationService(a *adler.Usecase, o *observation.Usecase, r *radix.Usecase, v *casefeed.AuditVerifier) *InvestigationService {
+	return &InvestigationService{adler: a, obs: o, radix: r, verifier: v}
 }
 
 func (s *InvestigationService) OpenOrAppend(ctx context.Context, req *v1.OpenOrAppendRequest) (*v1.CaseAck, error) {
@@ -146,6 +148,46 @@ func (s *InvestigationService) AdoptHit(ctx context.Context, req *v1.AdoptHitReq
 		return nil, err
 	}
 	return evidenceToProto(ev), nil
+}
+
+func (s *InvestigationService) SubmitReview(ctx context.Context, req *v1.SubmitReviewRequest) (*v1.Case, error) {
+	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+		return nil, err
+	}
+	p, _ := principal.From(ctx)
+	c, err := s.adler.SubmitReview(ctx, p.Tenant, req.GetCaseId(), req.GetRecommendation(), req.GetNote(), req.GetExpectedVersion())
+	if err != nil {
+		return nil, err
+	}
+	return caseToProto(c), nil
+}
+
+func (s *InvestigationService) ApproveReview(ctx context.Context, req *v1.ApproveReviewRequest) (*v1.Case, error) {
+	if err := biz.RequireRole(ctx, "mlro"); err != nil {
+		return nil, err
+	}
+	p, _ := principal.From(ctx)
+	c, err := s.adler.ApproveReview(ctx, p.Tenant, req.GetCaseId(), req.GetDecision(), req.GetNote(), req.GetExpectedVersion())
+	if err != nil {
+		return nil, err
+	}
+	return caseToProto(c), nil
+}
+
+func (s *InvestigationService) VerifyAudit(ctx context.Context, req *v1.VerifyAuditRequest) (*v1.VerifyAuditResponse, error) {
+	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+		return nil, err
+	}
+	p, _ := principal.From(ctx)
+	ok, events, brokenAt, err := s.verifier.Verify(ctx, p.Tenant, req.GetCaseId())
+	if err != nil {
+		return nil, err
+	}
+	return &v1.VerifyAuditResponse{
+		Ok:           ok,
+		Events:       events,
+		BrokenAtSeq:  brokenAt,
+	}, nil
 }
 
 func alertFromProto(a *v1.Alert) model.Alert {

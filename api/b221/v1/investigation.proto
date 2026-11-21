@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package b221.v1;
 
-option go_package = "github.com/yourname/b221/api/b221/v1;v1";
+option go_package = "github.com/leixiaoxiao7/221b-go/api/b221/v1;v1";
 
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";

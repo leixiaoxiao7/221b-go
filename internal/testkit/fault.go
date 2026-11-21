@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/yourname/b221/internal/biz/adler"
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 // Handler opens or appends one alert. The method set matches server.AlertHandler.

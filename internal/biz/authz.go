@@ -3,9 +3,9 @@ package biz
 import (
 	"context"
 
-	"github.com/yourname/b221/internal/biz/errs"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 )
 
 // CanReadCase allows the caller when the tenant matches and a bound case id matches.

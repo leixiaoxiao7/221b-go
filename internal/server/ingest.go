@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	v1 "github.com/yourname/b221/api/b221/v1"
-	"github.com/yourname/b221/internal/biz/errs"
-	"github.com/yourname/b221/internal/biz/model"
+	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 
 	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/twmb/franz-go/pkg/kgo"

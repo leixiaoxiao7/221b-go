@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	v1 "github.com/yourname/b221/api/b221/v1"
-	"github.com/yourname/b221/internal/testkit"
+	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )

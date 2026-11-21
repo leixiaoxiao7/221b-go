@@ -1,8 +1,9 @@
 package authn
 
 import (
-	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -10,7 +11,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
-	"github.com/yourname/b221/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 )
 
 const agentAudience = "b221-agent"
@@ -47,24 +48,51 @@ func IssueDelegation(secret string, p principal.Principal, runID string, ttl tim
 }
 
 // ParseDelegation validates a delegation token.
-func ParseDelegation(raw, secret string, allowedAgents []string) (principal.Principal, string, error) {
+func ParseDelegation(logger *slog.Logger, raw, secret string, allowedAgents []string) (principal.Principal, string, error) {
 	raw = strings.TrimSpace(raw)
 	raw = strings.TrimPrefix(raw, "Bearer ")
 	raw = strings.TrimSpace(raw)
-	if raw == "" || secret == "" {
+
+	if logger != nil {
+		logger.Debug("parsing delegation token", slog.String("token", sanitizeToken(raw)))
+	}
+
+	if raw == "" {
+		if logger != nil {
+			logMissingToken(logger)
+		}
 		return principal.Principal{}, "", errors.New("missing token")
+	}
+
+	if secret == "" {
+		err := errors.New("missing secret")
+		if logger != nil {
+			logTokenParseError(logger, raw, err)
+		}
+		return principal.Principal{}, "", err
 	}
 
 	claims := &DelegationClaims{}
 	token, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
 		if t.Method == nil || t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
-			return nil, errors.New("unexpected signing method")
+			return nil, fmt.Errorf("unexpected signing method: %v", t.Method)
 		}
 		return []byte(secret), nil
 	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithAudience(agentAudience))
 
-	if err != nil || token == nil || !token.Valid {
-		return principal.Principal{}, "", errors.New("invalid token")
+	if err != nil {
+		if logger != nil {
+			logTokenParseError(logger, raw, err)
+		}
+		return principal.Principal{}, "", fmt.Errorf("invalid delegation token: %w", err)
+	}
+
+	if token == nil || !token.Valid {
+		err := errors.New("token invalid or nil")
+		if logger != nil {
+			logTokenParseError(logger, raw, err)
+		}
+		return principal.Principal{}, "", err
 	}
 
 	// Check that act is in allowed agents
@@ -76,27 +104,47 @@ func ParseDelegation(raw, secret string, allowedAgents []string) (principal.Prin
 		}
 	}
 	if !allowed {
-		return principal.Principal{}, "", errors.New("unknown actor")
+		err := fmt.Errorf("unknown actor: %s", claims.Act)
+		if logger != nil {
+			logger.Error("delegation token rejected: unknown actor",
+				slog.String("actor", claims.Act),
+				slog.String("token", sanitizeToken(raw)),
+			)
+		}
+		return principal.Principal{}, "", err
 	}
 
-	return principal.Principal{
+	p := principal.Principal{
 		Sub:    claims.Subject,
 		Act:    claims.Act,
 		Tenant: claims.Tenant,
 		Roles:  claims.Roles,
 		CaseID: claims.CaseID,
-	}, claims.RunID, nil
+	}
+
+	if logger != nil {
+		logger.Info("delegation token validated",
+			slog.String("principal.sub", p.Sub),
+			slog.String("principal.act", p.Act),
+			slog.String("principal.tenant", p.Tenant),
+			slog.String("run_id", claims.RunID),
+		)
+	}
+
+	return p, claims.RunID, nil
 }
 
 // DelegationMiddleware wraps an HTTP handler to require delegation token.
 type DelegationMiddleware struct {
+	logger        *slog.Logger
 	secret        string
 	allowedAgents []string
 }
 
 // NewDelegationMiddleware creates a delegation token middleware.
-func NewDelegationMiddleware(secret string, allowedAgents []string) *DelegationMiddleware {
+func NewDelegationMiddleware(logger *slog.Logger, secret string, allowedAgents []string) *DelegationMiddleware {
 	return &DelegationMiddleware{
+		logger:        logger,
 		secret:        secret,
 		allowedAgents: allowedAgents,
 	}
@@ -106,8 +154,14 @@ func NewDelegationMiddleware(secret string, allowedAgents []string) *DelegationM
 func (m *DelegationMiddleware) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
-		p, runID, err := ParseDelegation(auth, m.secret, m.allowedAgents)
+		p, runID, err := ParseDelegation(m.logger, auth, m.secret, m.allowedAgents)
 		if err != nil {
+			if m.logger != nil {
+				m.logger.Error("delegation authentication failed",
+					slog.String("error", err.Error()),
+					slog.String("path", r.URL.Path),
+				)
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			w.Write([]byte(`{"error":"unauthenticated","message":"invalid delegation token"}`))

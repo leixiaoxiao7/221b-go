@@ -1,0 +1,41 @@
+{
+  "modelPreferences": {
+    "default": "claude-opus-5-5"
+  },
+  "projectInstructions": [
+    ".claude/context/00-scope.md",
+    ".claude/context/01-frozen.md",
+    ".claude/context/02-layers.md",
+    ".claude/context/03-tests.md",
+    ".claude/context/04-proto.md",
+    ".claude/context/05-repo-map.md",
+    ".claude/context/06-milestones.md",
+    ".claude/context/07-pitfalls.md",
+    ".claude/context/08-interview.md"
+  ],
+  "permissions": {
+    "bash": {
+      "allow": [
+        "go test -race -count=1 ./...",
+        "go test -v -race",
+        "go test -v",
+        "go build ./...",
+        "make api",
+        "make config",
+        "make all",
+        "go get *",
+        "go mod tidy",
+        "go doc *",
+        "go generate ./...",
+        "buf generate",
+        "git status",
+        "git diff",
+        "git log",
+        "grep -r",
+        "find ."
+      ]
+    }
+  },
+  "testCommand": "go test -race -count=1 ./...",
+  "buildCommand": "go build ./..."
+}

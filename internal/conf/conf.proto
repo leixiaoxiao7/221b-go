@@ -1,7 +1,7 @@
 syntax = "proto3";
 package kratos.api;
 
-option go_package = "github.com/yourname/b221/internal/conf;conf";
+option go_package = "github.com/leixiaoxiao7/221b-go/internal/conf;conf";
 
 import "google/protobuf/duration.proto";
 
@@ -12,6 +12,7 @@ message Bootstrap {
   Agent agent = 4;
   Watch watch = 5;
   Demo demo = 6;
+  Log log = 7;
 }
 
 message Server {
@@ -64,4 +65,10 @@ message Watch {
 
 message Demo {
   string seed_fixture = 1;
+}
+
+message Log {
+  string level = 1;      // debug, info, warn, error
+  string format = 2;     // text, json
+  bool add_source = 3;   // include file:line in logs
 }

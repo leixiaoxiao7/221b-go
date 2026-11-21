@@ -3,7 +3,7 @@ package casefeed
 import (
 	"context"
 
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 // EventStore is the case timeline. Append must run inside a transaction.

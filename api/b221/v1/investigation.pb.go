@@ -2986,7 +2986,7 @@ const file_b221_v1_investigation_proto_rawDesc = "" +
 	"\x06Search\x12\x16.b221.v1.SearchRequest\x1a\x15.b221.v1.SearchResult\"\x1b\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/v1/radix/search\x12w\n" +
 	"\x12StartInvestigation\x12\".b221.v1.StartInvestigationRequest\x1a\x11.b221.v1.AgentRun\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/v1/cases/{case_id}/investigate\x12I\n" +
 	"\x0eProposeFinding\x12\x1e.b221.v1.ProposeFindingRequest\x1a\x17.b221.v1.FindingVerdict\x12`\n" +
-	"\tWatchCase\x12\x19.b221.v1.WatchCaseRequest\x1a\x12.b221.v1.CaseEvent\"\"\x82\xd3\xe4\x93\x02\x1c\x12\x1a/v1/cases/{case_id}/events0\x01B)Z'github.com/yourname/b221/api/b221/v1;v1b\x06proto3"
+	"\tWatchCase\x12\x19.b221.v1.WatchCaseRequest\x1a\x12.b221.v1.CaseEvent\"\"\x82\xd3\xe4\x93\x02\x1c\x12\x1a/v1/cases/{case_id}/events0\x01B0Z.github.com/leixiaoxiao7/221b-go/api/b221/v1;v1b\x06proto3"
 
 var (
 	file_b221_v1_investigation_proto_rawDescOnce sync.Once

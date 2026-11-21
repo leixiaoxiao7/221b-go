@@ -4,10 +4,10 @@ import (
 	"context"
 	"sync"
 
-	"github.com/yourname/b221/internal/biz/adler"
-	"github.com/yourname/b221/internal/biz/casefeed"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/biz/observation"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/observation"
 )
 
 // Store is the in-memory database. One mutex guards every map.
@@ -28,6 +28,9 @@ type Store struct {
 
 	events  map[string][]model.Event
 	nextSeq map[string]int64
+
+	runs     map[string]*model.AgentRun
+	caseRuns map[string]*model.AgentRun
 
 	hub *Hub
 }
@@ -54,6 +57,8 @@ func NewStore() *Store {
 		nodeCase:  map[string]map[string]struct{}{},
 		events:    map[string][]model.Event{},
 		nextSeq:   map[string]int64{},
+		runs:      map[string]*model.AgentRun{},
+		caseRuns:  map[string]*model.AgentRun{},
 		hub:       NewHub(),
 	}
 }

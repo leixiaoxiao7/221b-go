@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yourname/b221/internal/biz/errs"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/server"
-	"github.com/yourname/b221/internal/testkit"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/server"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"

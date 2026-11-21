@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/yourname/b221/internal/biz/casefeed"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/data/memory"
-	"github.com/yourname/b221/internal/testkit"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/data/memory"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 )
 
 // T3-01: TestFeed_MonotonicSeq - 50 concurrent Append calls produce monotonic seq

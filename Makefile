@@ -33,6 +33,15 @@ generate:
 demo-infra:
 	docker compose -f deploy/docker-compose.yaml up -d
 
+.PHONY: demo
+# run complete demo scenario
+demo:
+	@echo "Starting demo... Make sure b221 and agent-sim are running"
+	@echo "Terminal 1: B221_DEV_JWT_SECRET=dev go run ./cmd/b221 -conf ./configs"
+	@echo "Terminal 2: go run ./cmd/agent-sim"
+	@echo "Terminal 3: make demo-infra && ./scripts/demo.sh"
+	./scripts/demo.sh
+
 .PHONY: test
 # generate check and race tests
 test:

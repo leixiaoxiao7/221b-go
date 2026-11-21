@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/yourname/b221/api/b221/v1"
-	"github.com/yourname/b221/internal/authn"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/pkg/principal"
-	"github.com/yourname/b221/internal/testkit"
+	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
+	"github.com/leixiaoxiao7/221b-go/internal/authn"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/yourname/b221/internal/authn"
-	"github.com/yourname/b221/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/authn"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 )
 
 // TestSecret is the HS256 secret used by MintUserToken and NewInProcApp.

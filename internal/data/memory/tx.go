@@ -3,7 +3,7 @@ package memory
 import (
 	"context"
 
-	"github.com/yourname/b221/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
 // InTx runs fn while holding the write lock. Repo methods see the tx and do not

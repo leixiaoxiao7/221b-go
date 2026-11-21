@@ -9,6 +9,7 @@ const (
 	ReasonUnauthenticated         = "UNAUTHENTICATED"
 	ReasonForbiddenCase           = "FORBIDDEN_CASE"
 	ReasonRoleRequired            = "ROLE_REQUIRED"
+	ReasonFourEyesViolation       = "FOUR_EYES_VIOLATION"
 	ReasonCaseNotFound            = "CASE_NOT_FOUND"
 	ReasonHitNotFound             = "HIT_NOT_FOUND"
 	ReasonCaseVersionConflict     = "CASE_VERSION_CONFLICT"
@@ -40,6 +41,10 @@ func ForbiddenCase() error {
 
 func RoleRequired() error {
 	return kerr.Forbidden(ReasonRoleRequired, "role required")
+}
+
+func FourEyesViolation() error {
+	return kerr.Forbidden(ReasonFourEyesViolation, "four eyes violation")
 }
 
 func CaseNotFound() error {

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yourname/b221/internal/biz/errs"
-	"github.com/yourname/b221/internal/biz/model"
-	"github.com/yourname/b221/internal/testkit"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 )
 
 func TestOpenOrAppend_NewCaseCreated(t *testing.T) {
