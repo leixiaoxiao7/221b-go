@@ -1,0 +1,135 @@
+services:
+  # ==================== 数据库集群 ====================
+  # The current 221b-go binary stores cases in memory. These services are the
+  # target platform; the backend container does not connect to them yet.
+  postgres:
+    image: postgres:16-alpine
+    container_name: 221b-postgres
+    environment:
+      POSTGRES_DB: b221
+      POSTGRES_USER: b221
+      POSTGRES_PASSWORD: dev-password
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/db/postgres-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./infra/db/postgres-seed.sql:/docker-entrypoint-initdb.d/02-seed.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U b221"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  neo4j:
+    image: neo4j:5.13-community
+    container_name: 221b-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/dev-password
+      NEO4J_dbms_memory_heap_max__size: 512M
+      NEO4J_dbms_memory_pagecache_size: 256M
+    ports:
+      - "7474:7474"  # HTTP
+      - "7687:7687"  # Bolt
+    volumes:
+      - neo4j-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p dev-password 'RETURN 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: 221b-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redpanda:
+    image: redpandadata/redpanda:v23.2.18
+    container_name: 221b-redpanda
+    command:
+      - redpanda
+      - start
+      - --smp 1
+      - --memory 512M
+      - --overprovisioned
+      - --node-id 0
+      - --kafka-addr PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092
+      - --advertise-kafka-addr PLAINTEXT://redpanda:29092,OUTSIDE://localhost:9092
+    ports:
+      - "9092:9092"   # Kafka
+      - "8081:8081"   # Schema Registry
+      - "9644:9644"   # Admin API
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== 应用服务 ====================
+  backend:
+    build:
+      context: ./221b-go
+      dockerfile: Dockerfile
+    container_name: 221b-backend
+    environment:
+      B221_DEV_JWT_SECRET: "dev-only-change-me"
+    ports:
+      - "8000:8000"  # HTTP
+      - "9000:9000"  # gRPC
+      - "8100:8100"  # agent gate
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    volumes:
+      # Image CMD is ./b221 -conf /data/conf. Do not mount the source tree
+      # over /app; that hides the binary the image just built.
+      - ./221b-go/configs:/data/conf:ro
+
+  agent:
+    build:
+      context: ./221b-ai-agent
+      dockerfile: Dockerfile
+    container_name: 221b-agent
+    environment:
+      BACKEND_URL: "http://backend:8000"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+    ports:
+      - "7000:7000"
+    depends_on:
+      - backend
+    volumes:
+      - ./221b-ai-agent:/app
+
+  web:
+    build:
+      context: ./221b-web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: http://localhost:8000
+    container_name: 221b-web
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres-data:
+  neo4j-data:
+  redis-data:
+  redpanda-data:

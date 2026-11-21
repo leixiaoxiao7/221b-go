@@ -17,10 +17,13 @@ func NewHTTPServer(c *conf.Server, secret, audience string, investigation *servi
 			recovery.Recovery(),
 		),
 	}
+	// Kratos Filter replaces the slice; a second call would drop auth.
+	// FilterChain runs the first filter outermost, so CORS sees every response.
+	filters := []http.FilterFunc{DevCORSFilter()}
 	if secret != "" {
-		opts = append(opts, http.Filter(authn.HTTPFilter(secret, audience)))
+		filters = append(filters, authn.HTTPFilter(secret, audience))
 	}
-	opts = append(opts, http.Filter(DevCORSFilter()))
+	opts = append(opts, http.Filter(filters...))
 	if c != nil && c.Http != nil {
 		if c.Http.Network != "" {
 			opts = append(opts, http.Network(c.Http.Network))

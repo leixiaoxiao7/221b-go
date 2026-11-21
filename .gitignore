@@ -1,0 +1,48 @@
+# === Monorepo .gitignore ===
+
+# ============ Go (221b-go) ============
+# Generated *.pb.go files are tracked; 221b-go commits them.
+221b-go/testdata/*.db
+221b-go/testdata/tmp/
+
+# Go build artifacts
+221b-go/bin/
+221b-go/tmp/
+
+# ============ Python (221b-ai-agent) ============
+221b-ai-agent/__pycache__/
+221b-ai-agent/.pytest_cache/
+221b-ai-agent/.venv/
+221b-ai-agent/venv/
+221b-ai-agent/*.pyc
+221b-ai-agent/.coverage
+221b-ai-agent/htmlcov/
+
+# ============ Node.js (221b-web) ============
+221b-web/node_modules/
+221b-web/dist/
+221b-web/.vite/
+221b-web/build/
+
+# ============ Docker & Runtime ============
+*.log
+docker-compose.override.yaml
+.env.local
+
+# ============ IDE ============
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ============ OS ============
+.DS_Store
+Thumbs.db
+
+# ============ Secrets ============
+*.pem
+*.key
+*.crt
+.env
+credentials.json
+secrets/
