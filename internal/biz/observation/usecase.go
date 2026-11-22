@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/leixiaoxiao7/221b-go/internal/biz"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/authz"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
@@ -252,7 +252,7 @@ func (u *Usecase) GetGraph(ctx context.Context, caseID, center string, maxHops i
 	if err != nil {
 		return Graph{}, err
 	}
-	if err := biz.CanReadCase(ctx, c); err != nil {
+	if err := authz.CanReadCase(ctx, c); err != nil {
 		return Graph{}, err
 	}
 	if maxHops == 0 {
@@ -360,7 +360,7 @@ func (u *Usecase) Trace(ctx context.Context, q TraceQuery) (TraceResult, error) 
 	if err != nil {
 		return TraceResult{}, err
 	}
-	if err := biz.CanReadCase(ctx, c); err != nil {
+	if err := authz.CanReadCase(ctx, c); err != nil {
 		return TraceResult{}, err
 	}
 	hops := q.MaxHops
@@ -503,7 +503,7 @@ func (u *Usecase) GetCaseMembers(ctx context.Context, tenant, caseID string) ([]
 	if err != nil {
 		return nil, err
 	}
-	if err := biz.CanReadCase(ctx, c); err != nil {
+	if err := authz.CanReadCase(ctx, c); err != nil {
 		return nil, err
 	}
 

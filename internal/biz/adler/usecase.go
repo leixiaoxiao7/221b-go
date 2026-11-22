@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/leixiaoxiao7/221b-go/internal/biz"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/authz"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
@@ -176,7 +176,7 @@ func (u *Usecase) Get(ctx context.Context, caseID string) (*model.Case, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := biz.CanReadCase(ctx, c); err != nil {
+	if err := authz.CanReadCase(ctx, c); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -236,7 +236,7 @@ func (u *Usecase) GetCase(ctx context.Context, tenant, caseID string) (*model.Ca
 	if err != nil {
 		return nil, err
 	}
-	if err := biz.CanReadCase(ctx, c); err != nil {
+	if err := authz.CanReadCase(ctx, c); err != nil {
 		return nil, err
 	}
 	return c, nil

@@ -14,9 +14,11 @@ import (
 )
 
 var allowedDevRoles = map[string]struct{}{
-	"analyst":  {},
-	"mlro":     {},
-	"ingestor": {},
+	"analyst":         {},
+	"mlro":            {},
+	"ingestor":        {},
+	"external_client": {},
+	"supervisor":      {},
 }
 
 type devLoginRequest struct {

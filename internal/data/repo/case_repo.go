@@ -147,7 +147,9 @@ func (r *caseRepo) FindByCaseKey(ctx context.Context, tenantID, caseKey string) 
 	return out, err
 }
 
-// List returns cases for one tenant. An empty state returns every state.
+// List returns cases for one tenant. An empty tenantID returns every tenant
+// (RLS still applies; Go sets app.cross_tenant only for supervisor).
+// An empty state returns every state.
 func (r *caseRepo) List(ctx context.Context, tenantID, state string, offset, limit int) ([]*model.BusinessCase, error) {
 	var out []*model.BusinessCase
 	err := r.inTx(ctx, func(ctx context.Context) error {
@@ -156,7 +158,7 @@ func (r *caseRepo) List(ctx context.Context, tenantID, state string, offset, lim
 			       assigned_to, risk_suggestion, report_draft, external_case_ref,
 			       created_at, updated_at, closed_at, version
 			FROM cases
-			WHERE tenant_id = $1 AND ($2 = '' OR state = $2)
+			WHERE ($1 = '' OR tenant_id = $1) AND ($2 = '' OR state = $2)
 			ORDER BY created_at DESC
 			LIMIT $3 OFFSET $4
 		`
@@ -171,6 +173,46 @@ func (r *caseRepo) List(ctx context.Context, tenantID, state string, offset, lim
 				return fmt.Errorf("failed to scan case: %w", err)
 			}
 			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// ListEvidenceByCase loads the evidence rows attached to a case.
+// RLS in the transaction hides rows outside the caller tenant.
+func (r *caseRepo) ListEvidenceByCase(ctx context.Context, caseID string) ([]model.Evidence, error) {
+	var out []model.Evidence
+	err := r.inTx(ctx, func(ctx context.Context) error {
+		query := `
+			SELECT evidence_id, source, source_id, content, review_status, reviewed_by, created_at
+			FROM evidences
+			WHERE case_id = $1
+			ORDER BY created_at, id
+		`
+		rows, err := r.data.GetExecutor(ctx).QueryContext(ctx, query, caseID)
+		if err != nil {
+			return fmt.Errorf("failed to list evidence: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var ev model.Evidence
+			var sourceID, reviewedBy sql.NullString
+			var contentJSON []byte
+			if err := rows.Scan(
+				&ev.ID, &ev.Kind, &sourceID, &contentJSON, &ev.Status,
+				&reviewedBy, &ev.CreatedAt,
+			); err != nil {
+				return fmt.Errorf("failed to scan evidence: %w", err)
+			}
+			ev.RefID = sourceID.String
+			ev.CreatedBy = reviewedBy.String
+			summary, err := attrsFromJSON(contentJSON)
+			if err != nil {
+				return fmt.Errorf("failed to parse evidence content: %w", err)
+			}
+			ev.Summary = summary
+			out = append(out, ev)
 		}
 		return rows.Err()
 	})

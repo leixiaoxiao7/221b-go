@@ -83,7 +83,11 @@ type Case struct {
 	CreatedAt, UpdatedAt        time.Time
 }
 
-type CaseAck struct{ CaseID, Outcome string }
+type CaseAck struct {
+	CaseID  string
+	Outcome string
+	At      time.Time
+}
 
 type Event struct {
 	Seq                      int64

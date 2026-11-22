@@ -157,6 +157,9 @@ func GRPCLogging(logger *slog.Logger) middleware.Middleware {
 }
 
 // responseWriter wraps http.ResponseWriter to capture status code.
+// Embedding the interface only promotes Header/Write/WriteHeader, so Flush
+// must be forwarded explicitly — otherwise SSE streams stall in net/http's
+// internal bufio and never reach the client.
 type responseWriter struct {
 	http.ResponseWriter
 	statusCode int
@@ -166,6 +169,17 @@ func (rw *responseWriter) WriteHeader(code int) {
 	rw.statusCode = code
 	rw.ResponseWriter.WriteHeader(code)
 }
+
+// Flush forwards to the underlying writer when it supports flushing.
+func (rw *responseWriter) Flush() {
+	if f, ok := rw.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap exposes the underlying writer for http.ResponseController.
+func (rw *responseWriter) Unwrap() http.ResponseWriter { return rw.ResponseWriter }
+
 
 // KratosHTTPLogging creates Kratos HTTP middleware for logging.
 func KratosHTTPLogging(logger *slog.Logger) khttp.FilterFunc {

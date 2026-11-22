@@ -18,6 +18,13 @@ func setRLSContext(ctx context.Context, tx *sql.Tx, prin *principal.Principal) e
 		}
 	}
 
+	// supervisor 是跨租户只读角色；RLS 策略以 app.cross_tenant=1 放行他租户行。
+	if prin.HasRole("supervisor") {
+		if err := setConfig(ctx, tx, "app.cross_tenant", "1"); err != nil {
+			return fmt.Errorf("failed to set app.cross_tenant: %w", err)
+		}
+	}
+
 	if prin.Sub != "" {
 		if err := setConfig(ctx, tx, "app.user_id", prin.Sub); err != nil {
 			return fmt.Errorf("failed to set app.user_id: %w", err)

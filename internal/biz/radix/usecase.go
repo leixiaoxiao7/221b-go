@@ -3,7 +3,7 @@ package radix
 import (
 	"context"
 
-	"github.com/leixiaoxiao7/221b-go/internal/biz"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/authz"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
@@ -53,7 +53,7 @@ func (u *Usecase) Search(ctx context.Context, q SearchQuery) ([]Hit, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := biz.CanReadCase(ctx, c); err != nil {
+		if err := authz.CanReadCase(ctx, c); err != nil {
 			return nil, err
 		}
 	}
@@ -75,7 +75,7 @@ func (u *Usecase) AdoptHit(ctx context.Context, caseID, hitID string) (model.Evi
 		if err != nil {
 			return err
 		}
-		if err := biz.CanReadCase(ctx, c); err != nil {
+		if err := authz.CanReadCase(ctx, c); err != nil {
 			return err
 		}
 		now := u.clock.Now().UTC()

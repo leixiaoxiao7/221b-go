@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/leixiaoxiao7/221b-go/internal/data"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 )
 
 func TestMain(m *testing.M) {
@@ -38,7 +39,7 @@ func TestNewDataAndExecutor(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := cfg.AppConfig()
-	d, cleanup, err := NewData(&app, nil)
+	d, cleanup, err := testkit.NewTestData(&app, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +56,8 @@ func TestNewDataAndExecutor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	ctx := ContextWithTx(context.Background(), tx)
-	if TxFromContext(ctx) != tx {
+	ctx := testkit.ContextWithTx(context.Background(), tx)
+	if testkit.TxFromContext(ctx) != tx {
 		t.Fatal("tx not stored")
 	}
 	if d.GetExecutor(ctx) != tx {
@@ -68,7 +69,7 @@ func TestNewDataPingFails(t *testing.T) {
 	cfg := data.ConfigFromEnv().AppConfig()
 	cfg.Port = 1
 	cfg.Host = "127.0.0.1"
-	_, _, err := NewData(&cfg, nil)
+	_, _, err := testkit.NewTestData(&cfg, nil)
 	if err == nil {
 		t.Fatal("expected ping failure")
 	}

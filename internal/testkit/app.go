@@ -55,7 +55,9 @@ func NewInProcApp(t *testing.T) *App {
 	rad := radix.New(fx, st, st, st, clock, ids)
 	adl := adler.New(st, st, st, st.Alerts(), st, obs, clock, ids)
 	verifier := casefeed.NewAuditVerifier(st)
-	svc := service.NewInvestigationService(adl, obs, rad, verifier)
+	// Wire the event store so WatchCase replays history and heartbeats,
+	// matching the production wiring in cmd/b221/wire_gen.go.
+	svc := service.NewInvestigationService(adl, obs, rad, verifier).WithEvents(st)
 	bc := &conf.Server{
 		Http: &conf.Server_HTTP{Addr: "127.0.0.1:0", Timeout: durationpb.New(10 * time.Second)},
 		Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0", Timeout: durationpb.New(10 * time.Second)},

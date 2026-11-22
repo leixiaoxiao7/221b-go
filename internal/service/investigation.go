@@ -2,11 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"time"
 
 	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
-	"github.com/leixiaoxiao7/221b-go/internal/biz"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
@@ -14,10 +14,17 @@ import (
 	"github.com/leixiaoxiao7/221b-go/internal/biz/observation"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
 	"github.com/leixiaoxiao7/221b-go/internal/data"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/authz"
 	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+// GraphSource serves a whole case subgraph. The Neo4j client implements it;
+// a nil source keeps GetGraph on the PostgreSQL BFS.
+type GraphSource interface {
+	CaseGraph(ctx context.Context, tenantID, caseID string) ([]model.Node, []model.Edge, bool, error)
+}
 
 // InvestigationService adapts the M1 usecases. Later RPCs stay unimplemented.
 type InvestigationService struct {
@@ -27,7 +34,10 @@ type InvestigationService struct {
 	radix    *radix.Usecase
 	verifier *casefeed.AuditVerifier
 	cases    model.BusinessCaseRepo
+	events   casefeed.EventStore
 	data     *data.Data // For direct queries
+
+	graphSource GraphSource
 }
 
 // NewInvestigationService returns the transport adapter.
@@ -46,14 +56,32 @@ func (s *InvestigationService) WithData(d *data.Data) *InvestigationService {
 	return s
 }
 
+// WithCases serves ListCases and GetCase from the live cases table.
+func (s *InvestigationService) WithCases(cases model.BusinessCaseRepo) *InvestigationService {
+	s.cases = cases
+	return s
+}
+
+// WithEvents serves WatchCase from the live audit_events table.
+func (s *InvestigationService) WithEvents(events casefeed.EventStore) *InvestigationService {
+	s.events = events
+	return s
+}
+
+// WithGraphSource prefers the Neo4j graph for GetGraph; nil keeps PG.
+func (s *InvestigationService) WithGraphSource(src GraphSource) *InvestigationService {
+	s.graphSource = src
+	return s
+}
+
 func (s *InvestigationService) OpenOrAppend(ctx context.Context, req *v1.OpenOrAppendRequest) (*v1.CaseAck, error) {
-	if err := biz.RequireRole(ctx, "ingestor"); err != nil {
+	if err := authz.RequireRole(ctx, "ingestor"); err != nil {
 		return nil, err
 	}
 	p, _ := principal.From(ctx)
 	alert := alertFromProto(req.GetAlert())
 	if p.Tenant != "" && alert.TenantID != p.Tenant {
-		return nil, biz.CanReadCase(ctx, &model.Case{ID: "", TenantID: alert.TenantID})
+		return nil, authz.CanReadCase(ctx, &model.Case{ID: "", TenantID: alert.TenantID})
 	}
 	ack, err := s.adler.OpenOrAppend(ctx, alert)
 	if err != nil && ack.CaseID == "" {
@@ -64,7 +92,7 @@ func (s *InvestigationService) OpenOrAppend(ctx context.Context, req *v1.OpenOrA
 }
 
 func (s *InvestigationService) GetCase(ctx context.Context, req *v1.GetCaseRequest) (*v1.Case, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro", "external_client", "supervisor"); err != nil {
 		return nil, err
 	}
 	if s.cases != nil {
@@ -72,7 +100,15 @@ func (s *InvestigationService) GetCase(ctx context.Context, req *v1.GetCaseReque
 		if err != nil {
 			return nil, err
 		}
-		return businessCaseToProto(c), nil
+		out := businessCaseToProto(c)
+		evs, err := s.cases.ListEvidenceByCase(ctx, req.GetCaseId())
+		if err != nil {
+			return nil, err
+		}
+		for _, ev := range evs {
+			out.Evidence = append(out.Evidence, evidenceToProto(ev))
+		}
+		return out, nil
 	}
 	c, err := s.adler.Get(ctx, req.GetCaseId())
 	if err != nil {
@@ -82,7 +118,7 @@ func (s *InvestigationService) GetCase(ctx context.Context, req *v1.GetCaseReque
 }
 
 func (s *InvestigationService) ListCases(ctx context.Context, req *v1.ListCasesRequest) (*v1.ListCasesResponse, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro", "external_client", "supervisor"); err != nil {
 		return nil, err
 	}
 	p, _ := principal.From(ctx)
@@ -99,7 +135,12 @@ func (s *InvestigationService) ListCases(ctx context.Context, req *v1.ListCasesR
 		if limit <= 0 || limit > 200 {
 			limit = 50
 		}
-		rows, err := s.cases.List(ctx, p.Tenant, dbStateFilter(req.GetState()), offset, limit)
+		tenant := p.Tenant
+		if p.Has("supervisor") {
+			// 全租户列表；RLS 以 app.cross_tenant 放行跨租户行。
+			tenant = ""
+		}
+		rows, err := s.cases.List(ctx, tenant, dbStateFilter(req.GetState()), offset, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -124,8 +165,19 @@ func (s *InvestigationService) ListCases(ctx context.Context, req *v1.ListCasesR
 }
 
 func (s *InvestigationService) GetGraph(ctx context.Context, req *v1.GetGraphRequest) (*v1.Graph, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro", "external_client", "supervisor"); err != nil {
 		return nil, err
+	}
+	// Neo4j 优先：返回案件整图。权限/案件错误直接透出；只有图源故障才回落 PG BFS。
+	if s.graphSource != nil && s.cases != nil {
+		out, fallback, err := s.graphFromSource(ctx, req)
+		if !fallback {
+			if err != nil {
+				return nil, err
+			}
+			return out, nil
+		}
+		// fallback=true：图源故障，走下方 PG BFS。
 	}
 	g, err := s.obs.GetGraph(ctx, req.GetCaseId(), req.GetCenterNodeId(), int(req.GetMaxHops()))
 	if err != nil {
@@ -141,8 +193,34 @@ func (s *InvestigationService) GetGraph(ctx context.Context, req *v1.GetGraphReq
 	return out, nil
 }
 
+// graphFromSource serves GetGraph from the Neo4j graph source. maxHops is
+// not applied: the source returns the whole case subgraph, which matches the
+// PG BFS neighborhood for case-scoped data. fallback=true marks a graph
+// source failure; authz and case-lookup errors are returned to the caller.
+func (s *InvestigationService) graphFromSource(ctx context.Context, req *v1.GetGraphRequest) (*v1.Graph, bool, error) {
+	bc, err := s.cases.GetByID(ctx, req.GetCaseId())
+	if err != nil {
+		return nil, false, err
+	}
+	if err := authz.CanReadCase(ctx, &model.Case{ID: bc.CaseID, TenantID: bc.TenantID}); err != nil {
+		return nil, false, err
+	}
+	nodes, edges, truncated, err := s.graphSource.CaseGraph(ctx, bc.TenantID, bc.CaseID)
+	if err != nil {
+		return nil, true, err
+	}
+	out := &v1.Graph{CaseId: req.GetCaseId(), Truncated: truncated}
+	for _, n := range nodes {
+		out.Nodes = append(out.Nodes, &v1.Node{Id: n.ID, Kind: n.Kind, Label: n.Label, Attrs: n.Attrs})
+	}
+	for _, e := range edges {
+		out.Edges = append(out.Edges, edgeToProto(e))
+	}
+	return out, false, nil
+}
+
 func (s *InvestigationService) TraceFunds(ctx context.Context, req *v1.TraceFundsRequest) (*v1.TraceFundsResponse, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro"); err != nil {
 		return nil, err
 	}
 	res, err := s.obs.Trace(ctx, observation.TraceQuery{
@@ -167,7 +245,7 @@ func (s *InvestigationService) TraceFunds(ctx context.Context, req *v1.TraceFund
 }
 
 func (s *InvestigationService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.SearchResult, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro", "supervisor"); err != nil {
 		return nil, err
 	}
 	hits, err := s.radix.Search(ctx, radix.SearchQuery{
@@ -189,7 +267,7 @@ func (s *InvestigationService) Search(ctx context.Context, req *v1.SearchRequest
 }
 
 func (s *InvestigationService) AdoptHit(ctx context.Context, req *v1.AdoptHitRequest) (*v1.Evidence, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro"); err != nil {
 		return nil, err
 	}
 	ev, err := s.radix.AdoptHit(ctx, req.GetCaseId(), req.GetHitId())
@@ -200,7 +278,7 @@ func (s *InvestigationService) AdoptHit(ctx context.Context, req *v1.AdoptHitReq
 }
 
 func (s *InvestigationService) SubmitReview(ctx context.Context, req *v1.SubmitReviewRequest) (*v1.Case, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro"); err != nil {
 		return nil, err
 	}
 	p, _ := principal.From(ctx)
@@ -212,7 +290,7 @@ func (s *InvestigationService) SubmitReview(ctx context.Context, req *v1.SubmitR
 }
 
 func (s *InvestigationService) ApproveReview(ctx context.Context, req *v1.ApproveReviewRequest) (*v1.Case, error) {
-	if err := biz.RequireRole(ctx, "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "mlro"); err != nil {
 		return nil, err
 	}
 	p, _ := principal.From(ctx)
@@ -224,7 +302,7 @@ func (s *InvestigationService) ApproveReview(ctx context.Context, req *v1.Approv
 }
 
 func (s *InvestigationService) VerifyAudit(ctx context.Context, req *v1.VerifyAuditRequest) (*v1.VerifyAuditResponse, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro"); err != nil {
 		return nil, err
 	}
 	p, _ := principal.From(ctx)
@@ -237,6 +315,98 @@ func (s *InvestigationService) VerifyAudit(ctx context.Context, req *v1.VerifyAu
 		Events:      events,
 		BrokenAtSeq: brokenAt,
 	}, nil
+}
+
+// WatchCase replays audit_events and then heartbeats until the client leaves.
+// The public HTTP timeout cancels this stream; the whiteboard reconnects.
+func (s *InvestigationService) WatchCase(req *v1.WatchCaseRequest, stream v1.Investigation_WatchCaseServer) error {
+	ctx := stream.Context()
+	if err := authz.RequireRole(ctx, "analyst", "mlro", "external_client", "supervisor"); err != nil {
+		return err
+	}
+	p, ok := principal.From(ctx)
+	if !ok {
+		return errs.Unauthenticated()
+	}
+	if req.GetCaseId() == "" {
+		return errs.InvalidArgument("case_id")
+	}
+	caseTenant, err := s.readableCase(ctx, p, req.GetCaseId())
+	if err != nil {
+		return err
+	}
+	if s.events == nil {
+		return errs.Internal()
+	}
+	history, err := s.events.ListAfter(ctx, caseTenant, req.GetCaseId(), req.GetAfterSeq(), 0)
+	if err != nil {
+		return err
+	}
+	for i := range history {
+		if err := stream.Send(eventToProto(history[i])); err != nil {
+			return err
+		}
+	}
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			if err := stream.Send(&v1.CaseEvent{
+				CaseId:    req.GetCaseId(),
+				Type:      "heartbeat",
+				Ephemeral: true,
+				At:        timestamppb.Now(),
+			}); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// readableCase checks the case is visible to p and returns the tenant that
+// owns it. supervisor may read across tenants; the returned tenant scopes the
+// event query so RLS rows still resolve.
+func (s *InvestigationService) readableCase(ctx context.Context, p principal.Principal, caseID string) (string, error) {
+	if s.cases != nil {
+		c, err := s.cases.GetByID(ctx, caseID)
+		if err != nil {
+			return "", err
+		}
+		if c.TenantID != p.Tenant && !p.Has("supervisor") {
+			return "", errs.ForbiddenCase()
+		}
+		return c.TenantID, nil
+	}
+	if s.adler == nil {
+		return "", errs.Internal()
+	}
+	if _, err := s.adler.Get(ctx, caseID); err != nil {
+		return "", err
+	}
+	return p.Tenant, nil
+}
+
+func eventToProto(ev model.Event) *v1.CaseEvent {
+	out := &v1.CaseEvent{
+		Seq:       ev.Seq,
+		CaseId:    ev.CaseID,
+		Type:      ev.Type,
+		ActorSub:  ev.ActorSub,
+		ActorAct:  ev.ActorAct,
+		Ephemeral: ev.Ephemeral,
+	}
+	if !ev.At.IsZero() {
+		out.At = timestamppb.New(ev.At)
+	}
+	if len(ev.Payload) > 0 {
+		if b, err := json.Marshal(ev.Payload); err == nil {
+			out.PayloadJson = string(b)
+		}
+	}
+	return out
 }
 
 func alertFromProto(a *v1.Alert) model.Alert {
@@ -434,7 +604,7 @@ func ts(t *timestamppb.Timestamp) time.Time {
 /*
 // ListAlerts returns alerts for a case (Phase 4 addition - requires proto update).
 func (s *InvestigationService) ListAlerts(ctx context.Context, req *v1.ListAlertsRequest) (*v1.ListAlertsResponse, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro"); err != nil {
 		return nil, err
 	}
 
@@ -487,7 +657,7 @@ func (s *InvestigationService) ListAlerts(ctx context.Context, req *v1.ListAlert
 
 // ListEvidences returns evidences for a case (Phase 4 addition - requires proto update).
 func (s *InvestigationService) ListEvidences(ctx context.Context, req *v1.ListEvidencesRequest) (*v1.ListEvidencesResponse, error) {
-	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+	if err := authz.RequireRole(ctx, "analyst", "mlro"); err != nil {
 		return nil, err
 	}
 
@@ -541,4 +711,3 @@ func (s *InvestigationService) ListEvidences(ctx context.Context, req *v1.ListEv
 	return &v1.ListEvidencesResponse{Evidence: evidences}, nil
 }
 */
-

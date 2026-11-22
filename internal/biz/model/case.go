@@ -29,4 +29,5 @@ type BusinessCaseRepo interface {
 	Update(ctx context.Context, c *BusinessCase) error
 	FindByCaseKey(ctx context.Context, tenantID, caseKey string) (*BusinessCase, error)
 	List(ctx context.Context, tenantID, state string, offset, limit int) ([]*BusinessCase, error)
+	ListEvidenceByCase(ctx context.Context, caseID string) ([]Evidence, error)
 }

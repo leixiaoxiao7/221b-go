@@ -1,8 +1,6 @@
 package postgres_test
 
 import (
-	"github.com/leixiaoxiao7/221b-go/internal/data/postgres"
-	
 	"context"
 	"database/sql"
 	"errors"
@@ -12,6 +10,7 @@ import (
 
 	"github.com/leixiaoxiao7/221b-go/internal/data"
 	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 )
 
 func TestMain(m *testing.M) {
@@ -46,12 +45,12 @@ func TestInTxSetsRLSAndRollsBack(t *testing.T) {
 	}
 	defer cleanup()
 
-	txm := NewTxManager(d.DB())
+	txm := testkit.NewTxManager(d.DB())
 	p := &principal.Principal{Sub: "alice", TenantID: "bank-hk-01", Act: "agent-sim"}
 	ctx := p.IntoContext(context.Background())
 
 	err = txm.InTx(ctx, func(txCtx context.Context) error {
-		got, err := GetRLSContext(txCtx, data.TxFromContext(txCtx))
+		got, err := testkit.GetRLSContext(txCtx, testkit.TxFromContext(txCtx))
 		if err != nil {
 			return err
 		}
@@ -64,7 +63,7 @@ func TestInTxSetsRLSAndRollsBack(t *testing.T) {
 		if got["operator_kind"] != "agent" {
 			t.Errorf("operator_kind = %q", got["operator_kind"])
 		}
-		if err := ClearRLSContext(txCtx, data.TxFromContext(txCtx)); err != nil {
+		if err := testkit.ClearRLSContext(txCtx, testkit.TxFromContext(txCtx)); err != nil {
 			return err
 		}
 		return errors.New("rollback")
@@ -80,7 +79,7 @@ func TestInTxSetsRLSAndRollsBack(t *testing.T) {
 
 	sys := &principal.Principal{Sub: "system", Tenant: "bank-hk-01"}
 	err = txm.InTx(sys.IntoContext(context.Background()), func(txCtx context.Context) error {
-		got, err := GetRLSContext(txCtx, data.TxFromContext(txCtx))
+		got, err := testkit.GetRLSContext(txCtx, testkit.TxFromContext(txCtx))
 		if err != nil {
 			return err
 		}

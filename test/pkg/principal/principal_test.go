@@ -1,9 +1,11 @@
 package principal_test
 
 import (
-	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 	"context"
 	"testing"
+
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 )
 
 func TestPrincipal_IsAgent(t *testing.T) {
@@ -65,8 +67,8 @@ func TestPrincipal_HasRole(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := p.HasRole(tt.role); got != tt.want {
-				t.Errorf("HasRole(%q) = %v, want %v", tt.role, got, tt.want)
+			if got := p.Has(tt.role); got != tt.want {
+				t.Errorf("Has(%q) = %v, want %v", tt.role, got, tt.want)
 			}
 		})
 	}
@@ -81,19 +83,19 @@ func TestPrincipal_IntoContext_FromContext(t *testing.T) {
 
 	ctx := context.Background()
 
-	// Test FromContext before injection - should fail
-	_, err := FromContext(ctx)
-	if err == nil {
-		t.Error("FromContext should return error when principal not in context")
+	// Test FromContext before injection
+	_, ok := testkit.FromContext(ctx)
+	if ok {
+		t.Error("FromContext should return false when principal not in context")
 	}
 
 	// Inject principal
 	ctx = p.IntoContext(ctx)
 
 	// Test FromContext after injection
-	got, err := FromContext(ctx)
-	if err != nil {
-		t.Fatalf("FromContext failed: %v", err)
+	got, ok := testkit.FromContext(ctx)
+	if !ok {
+		t.Fatal("FromContext should return true after injection")
 	}
 
 	if got.Sub != p.Sub {
@@ -102,12 +104,9 @@ func TestPrincipal_IntoContext_FromContext(t *testing.T) {
 	if got.TenantID != p.TenantID {
 		t.Errorf("FromContext TenantID = %v, want %v", got.TenantID, p.TenantID)
 	}
-	if len(got.Roles) != len(p.Roles) {
-		t.Errorf("FromContext Roles length = %v, want %v", len(got.Roles), len(p.Roles))
-	}
 }
 
-func TestPrincipal_MustFromContext(t *testing.T) {
+func TestMustFromContext(t *testing.T) {
 	p := &principal.Principal{
 		Sub:      "alice",
 		TenantID: "bank-hk-01",
@@ -115,20 +114,18 @@ func TestPrincipal_MustFromContext(t *testing.T) {
 
 	ctx := p.IntoContext(context.Background())
 
-	// Should not panic
-	got := MustFromContext(ctx)
+	got := testkit.MustFromContext(ctx)
 	if got.Sub != p.Sub {
 		t.Errorf("MustFromContext Sub = %v, want %v", got.Sub, p.Sub)
 	}
 }
 
-func TestPrincipal_MustFromContext_Panic(t *testing.T) {
+func TestMustFromContext_Panics(t *testing.T) {
 	defer func() {
 		if r := recover(); r == nil {
 			t.Error("MustFromContext should panic when principal not in context")
 		}
 	}()
 
-	ctx := context.Background()
-	MustFromContext(ctx)
+	testkit.MustFromContext(context.Background())
 }

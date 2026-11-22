@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/leixiaoxiao7/221b-go/internal/biz"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/authz"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 )
 
@@ -38,7 +38,7 @@ type EventCallback func(ev model.Event) error
 func (w *Watcher) Watch(ctx context.Context, tenant, caseID string, afterSeq int64, onEvent EventCallback) error {
 	// Authorize before subscribing
 	c := &model.Case{ID: caseID, TenantID: tenant}
-	if err := biz.CanReadCase(ctx, c); err != nil {
+	if err := authz.CanReadCase(ctx, c); err != nil {
 		return err
 	}
 

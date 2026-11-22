@@ -24,9 +24,14 @@ build:
 
 .PHONY: generate
 # generate
-generate:
+generate: wire
 	go generate ./...
 	go mod tidy
+
+.PHONY: wire
+# wire dependency injection
+wire:
+	cd cmd/b221 && wire
 
 .PHONY: demo-infra
 # start local redpanda
