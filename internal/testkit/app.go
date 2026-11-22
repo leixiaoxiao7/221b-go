@@ -14,7 +14,7 @@ import (
 	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
 	"github.com/leixiaoxiao7/221b-go/internal/conf"
 	"github.com/leixiaoxiao7/221b-go/internal/data"
-	"github.com/leixiaoxiao7/221b-go/internal/data/memory"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit/memory"
 	"github.com/leixiaoxiao7/221b-go/internal/server"
 	"github.com/leixiaoxiao7/221b-go/internal/service"
 
@@ -60,8 +60,9 @@ func NewInProcApp(t *testing.T) *App {
 		Http: &conf.Server_HTTP{Addr: "127.0.0.1:0", Timeout: durationpb.New(10 * time.Second)},
 		Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0", Timeout: durationpb.New(10 * time.Second)},
 	}
-	hs := server.NewHTTPServer(bc, TestSecret, TestAudience, svc)
-	gs := server.NewGRPCServer(bc, TestSecret, TestAudience, svc)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	hs := server.NewHTTPServer(logger, bc, TestSecret, TestAudience, svc)
+	gs := server.NewGRPCServer(logger, bc, TestSecret, TestAudience, svc)
 	httpEp, err := hs.Endpoint()
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +71,6 @@ func NewInProcApp(t *testing.T) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	app := kratos.New(kratos.Logger(logger), kratos.Server(gs, hs))
 	errCh := make(chan error, 1)
 	go func() { errCh <- app.Run() }()

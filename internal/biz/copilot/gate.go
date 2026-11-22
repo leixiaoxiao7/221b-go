@@ -32,11 +32,11 @@ type FindingVerdict struct {
 
 // Gate validates findings before accepting them.
 type Gate struct {
-	caseRepo  CaseRepo
-	graphRepo GraphRepo
+	caseRepo   CaseRepo
+	graphRepo  GraphRepo
 	eventStore EventStore
-	txm       TxManager
-	clock     model.Clock
+	txm        TxManager
+	clock      model.Clock
 }
 
 // NewGate builds a gate.

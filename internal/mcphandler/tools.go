@@ -49,10 +49,10 @@ type GetCaseBriefInput struct {
 
 // GetCaseBriefOutput is the output for get_case_brief.
 type GetCaseBriefOutput struct {
-	CaseID   string              `json:"case_id"`
-	State    string              `json:"state"`
-	Evidence []EvidenceBrief     `json:"evidence"`
-	Members  []NodeBrief         `json:"members"`
+	CaseID   string          `json:"case_id"`
+	State    string          `json:"state"`
+	Evidence []EvidenceBrief `json:"evidence"`
+	Members  []NodeBrief     `json:"members"`
 }
 
 type EvidenceBrief struct {
@@ -116,9 +116,9 @@ func (t *Tools) GetCaseBrief(ctx context.Context, input GetCaseBriefInput) (*Get
 
 // ExpandNeighborhoodInput is the input for expand_neighborhood.
 type ExpandNeighborhoodInput struct {
-	CaseID   string  `json:"case_id"`
-	NodeID   *string `json:"node_id,omitempty"`
-	MaxHops  *int32  `json:"max_hops,omitempty"`
+	CaseID  string  `json:"case_id"`
+	NodeID  *string `json:"node_id,omitempty"`
+	MaxHops *int32  `json:"max_hops,omitempty"`
 }
 
 // ExpandNeighborhoodOutput is the output for expand_neighborhood.
@@ -203,14 +203,14 @@ func (t *Tools) ExpandNeighborhood(ctx context.Context, input ExpandNeighborhood
 
 // TraceFundsInput is the input for trace_funds.
 type TraceFundsInput struct {
-	CaseID        string  `json:"case_id"`
-	FromAccount   string  `json:"from_account"`
-	ToAccount     *string `json:"to_account,omitempty"`
-	Since         string  `json:"since"`
-	Until         string  `json:"until"`
+	CaseID         string  `json:"case_id"`
+	FromAccount    string  `json:"from_account"`
+	ToAccount      *string `json:"to_account,omitempty"`
+	Since          string  `json:"since"`
+	Until          string  `json:"until"`
 	MinAmountMinor *int64  `json:"min_amount_minor,omitempty"`
-	MaxHops       *int32  `json:"max_hops,omitempty"`
-	MaxPaths      *int32  `json:"max_paths,omitempty"`
+	MaxHops        *int32  `json:"max_hops,omitempty"`
+	MaxPaths       *int32  `json:"max_paths,omitempty"`
 }
 
 // TraceFundsOutput is the output for trace_funds.
@@ -310,15 +310,15 @@ type RadixSearchOutput struct {
 }
 
 type HitWithEvidence struct {
-	HitID       string `json:"hit_id"`
-	Kind        string `json:"kind"`
-	Title       string `json:"title"`
-	Date        string `json:"date"`
+	HitID        string `json:"hit_id"`
+	Kind         string `json:"kind"`
+	Title        string `json:"title"`
+	Date         string `json:"date"`
 	Counterparty string `json:"counterparty"`
-	Relation    string `json:"relation"`
-	Source      string `json:"source"`
-	SourceID    string `json:"source_id"`
-	EvidenceID  string `json:"evidence_id"`
+	Relation     string `json:"relation"`
+	Source       string `json:"source"`
+	SourceID     string `json:"source_id"`
+	EvidenceID   string `json:"evidence_id"`
 }
 
 // RadixSearch implements the radix_search tool.
@@ -392,7 +392,7 @@ type RefInput struct {
 
 // ProposeFindingOutput is the output for propose_finding.
 type ProposeFindingOutput struct {
-	Accepted bool         `json:"accepted"`
+	Accepted bool          `json:"accepted"`
 	Issues   []IssueDetail `json:"issues,omitempty"`
 }
 
@@ -465,10 +465,10 @@ func (t *Tools) logToolCall(ctx context.Context, p principal.Principal, tool, ca
 		ActorSub: p.Sub,
 		ActorAct: p.Act,
 		Payload: map[string]any{
-			"tool":         tool,
-			"args_digest":  argsDigest,
-			"ok":           ok,
-			"reason":       reason,
+			"tool":        tool,
+			"args_digest": argsDigest,
+			"ok":          ok,
+			"reason":      reason,
 		},
 		Ephemeral: false,
 		At:        t.clock.Now(),

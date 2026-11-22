@@ -14,8 +14,8 @@ var validTransitions = map[model.CaseState][]model.CaseState{
 		model.StateInvestigating,
 	},
 	model.StateInvestigating: {
-		model.StateNew,            // compensation on agent failure
-		model.StatePendingReview,  // finding accepted
+		model.StateNew,           // compensation on agent failure
+		model.StatePendingReview, // finding accepted
 	},
 	model.StatePendingReview: {
 		model.StatePendingApproval, // review submitted

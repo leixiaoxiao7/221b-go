@@ -19,19 +19,43 @@ var allowedSources = map[string]struct{}{
 
 // Usecase opens and reads cases.
 type Usecase struct {
-	tx      TxManager
-	cases   CaseRepo
-	finder  CaseFinder
-	seen    AlertSeenRepo
-	feed    casefeed.EventStore
-	project Projector
-	clock   model.Clock
-	ids     model.IDGen
+	tx               TxManager
+	cases            CaseRepo
+	finder           CaseFinder
+	seen             AlertSeenRepo
+	feed             casefeed.EventStore
+	project          Projector
+	clock            model.Clock
+	ids              model.IDGen
+	delegationIssuer DelegationIssuer  // MCP token issuer
+	taskPublisher    TaskPublisher     // RabbitMQ publisher
+}
+
+// DelegationIssuer issues MCP delegation tokens.
+type DelegationIssuer interface {
+	IssueMCPToken(tenantID, caseID string, toolWhitelist []string, expiry time.Duration) (string, error)
+}
+
+// TaskPublisher publishes investigation tasks to RabbitMQ.
+type TaskPublisher interface {
+	PublishTask(ctx context.Context, task interface{}) error
 }
 
 // New builds the adler usecase.
 func New(tx TxManager, cases CaseRepo, finder CaseFinder, seen AlertSeenRepo, feed casefeed.EventStore, project Projector, clock model.Clock, ids model.IDGen) *Usecase {
 	return &Usecase{tx: tx, cases: cases, finder: finder, seen: seen, feed: feed, project: project, clock: clock, ids: ids}
+}
+
+// WithTaskPublisher adds RabbitMQ task publisher to the usecase.
+func (u *Usecase) WithTaskPublisher(publisher TaskPublisher) *Usecase {
+	u.taskPublisher = publisher
+	return u
+}
+
+// WithDelegationIssuer adds MCP token issuer to the usecase.
+func (u *Usecase) WithDelegationIssuer(issuer DelegationIssuer) *Usecase {
+	u.delegationIssuer = issuer
+	return u
 }
 
 // OpenOrAppend validates, deduplicates, and then projects even when the alert was already seen.
@@ -40,6 +64,7 @@ func (u *Usecase) OpenOrAppend(ctx context.Context, a model.Alert) (model.CaseAc
 		return model.CaseAck{}, err
 	}
 	var ack model.CaseAck
+	var caseForTask *model.Case
 	err := u.tx.InTx(ctx, func(ctx context.Context) error {
 		prev, ok, err := u.seen.Get(ctx, a.TenantID, a.Source, a.AlertID)
 		if err != nil {
@@ -97,11 +122,46 @@ func (u *Usecase) OpenOrAppend(ctx context.Context, a model.Alert) (model.CaseAc
 			outcome = "created"
 		}
 		ack = model.CaseAck{CaseID: c.ID, Outcome: outcome}
+		// Store case for task publishing after transaction
+		if created && c.State == model.StateNew {
+			caseForTask = c
+		}
 		return u.seen.Put(ctx, a.TenantID, a.Source, a.AlertID, ack)
 	})
 	if err != nil {
 		return model.CaseAck{}, err
 	}
+
+	// Publish RabbitMQ task after transaction succeeds
+	if caseForTask != nil && u.taskPublisher != nil && u.delegationIssuer != nil {
+		// Issue MCP Token
+		mcpToken, err := u.delegationIssuer.IssueMCPToken(
+			caseForTask.TenantID,
+			caseForTask.ID,
+			[]string{"get_case_detail", "list_alerts", "list_orders", "query_graph", "append_evidence"},
+			10*time.Minute,
+		)
+		if err != nil {
+			// Log error but don't fail the main flow
+			// TODO: Add logger
+		} else {
+			// Create task message
+			task := map[string]interface{}{
+				"task_type":  "investigation.start",
+				"tenant_id":  caseForTask.TenantID,
+				"case_id":    caseForTask.ID,
+				"mcp_token":  mcpToken,
+				"payload":    map[string]interface{}{"alert_id": a.AlertID},
+				"created_at": u.clock.Now().UTC().Format(time.RFC3339),
+			}
+
+			if err := u.taskPublisher.PublishTask(ctx, task); err != nil {
+				// Log error but don't fail the main flow
+				// TODO: Add logger
+			}
+		}
+	}
+
 	if u.project != nil {
 		if perr := u.project.Project(ctx, a, ack.CaseID); perr != nil {
 			return ack, perr
@@ -141,9 +201,9 @@ func (u *Usecase) RegisterHitEvidence(ctx context.Context, tenant, caseID, hitID
 		sub, act := actor(ctx)
 
 		evd := model.Evidence{
-			ID:     evidenceID,
-			Kind:   "hit",
-			RefID:  sourceID,
+			ID:    evidenceID,
+			Kind:  "hit",
+			RefID: sourceID,
 			Summary: map[string]string{
 				"hit_id": hitID,
 				"source": "radix",

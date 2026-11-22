@@ -16,9 +16,9 @@ auth:
     - agent-sim
   delegation_ttl: 600s
 kafka:
-  enabled: false
+  enabled: true
   brokers:
-    - "127.0.0.1:19092"
+    - "127.0.0.1:9092"
   group: b221-ingest
   alert_topic: alerts.v1
   dlq_topic: alerts.dlq.v1

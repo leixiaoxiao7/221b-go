@@ -14,11 +14,11 @@ import (
 
 // AgentClient implements AgentRunner via REST.
 type AgentClient struct {
-	endpoint string
-	mcpURL   string
+	endpoint  string
+	mcpURL    string
 	eventsURL string
-	timeout  time.Duration
-	client   *http.Client
+	timeout   time.Duration
+	client    *http.Client
 }
 
 // NewAgentClient builds an agent client.
@@ -33,13 +33,13 @@ func NewAgentClient(endpoint, mcpURL, eventsURLPattern string, timeout time.Dura
 }
 
 type runRequest struct {
-	RunID           string `json:"run_id"`
-	ThreadID        string `json:"thread_id"`
-	CaseID          string `json:"case_id"`
-	Question        string `json:"question"`
-	DelegatedToken  string `json:"delegated_token"`
-	MCPURL          string `json:"mcp_url"`
-	EventsURL       string `json:"events_url"`
+	RunID          string `json:"run_id"`
+	ThreadID       string `json:"thread_id"`
+	CaseID         string `json:"case_id"`
+	Question       string `json:"question"`
+	DelegatedToken string `json:"delegated_token"`
+	MCPURL         string `json:"mcp_url"`
+	EventsURL      string `json:"events_url"`
 }
 
 // Start sends a run request to the agent.

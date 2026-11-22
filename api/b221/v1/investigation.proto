@@ -31,6 +31,12 @@ service Investigation {
   rpc VerifyAudit(VerifyAuditRequest) returns (VerifyAuditResponse) {
     option (google.api.http) = { get: "/v1/cases/{case_id}/audit/verify" };
   }
+  rpc ListAlerts(ListAlertsRequest) returns (ListAlertsResponse) {
+    option (google.api.http) = { get: "/v1/cases/{case_id}/alerts" };
+  }
+  rpc ListEvidences(ListEvidencesRequest) returns (ListEvidencesResponse) {
+    option (google.api.http) = { get: "/v1/cases/{case_id}/evidences" };
+  }
   // --- Observation ---
   rpc GetGraph(GetGraphRequest) returns (Graph) {
     option (google.api.http) = { get: "/v1/cases/{case_id}/graph" };
@@ -122,6 +128,10 @@ message SubmitReviewRequest { string case_id = 1; string recommendation = 2; str
 message ApproveReviewRequest { string case_id = 1; string decision = 2; string note = 3; int64 expected_version = 4; } // APPROVE | RETURN
 message VerifyAuditRequest { string case_id = 1; }
 message VerifyAuditResponse { bool ok = 1; int64 events = 2; int64 broken_at_seq = 3; }
+message ListAlertsRequest { string case_id = 1; }
+message ListAlertsResponse { repeated Alert alerts = 1; }
+message ListEvidencesRequest { string case_id = 1; }
+message ListEvidencesResponse { repeated Evidence evidence = 1; }
 
 // ============ Observation ============
 message Node { string id = 1; string kind = 2; string label = 3; map<string, string> attrs = 4; } // subject | account

@@ -6,6 +6,7 @@ import (
 	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
 	"github.com/leixiaoxiao7/221b-go/internal/authn"
 	"github.com/leixiaoxiao7/221b-go/internal/conf"
+	"github.com/leixiaoxiao7/221b-go/internal/server/dev"
 	"github.com/leixiaoxiao7/221b-go/internal/service"
 
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
@@ -20,18 +21,15 @@ func NewHTTPServer(logger *slog.Logger, c *conf.Server, secret, audience string,
 		),
 	}
 
-	// Add request logging middleware first
+	var filters []http.FilterFunc
 	if logger != nil {
-		opts = append(opts, http.Filter(KratosHTTPLogging(logger)))
+		filters = append(filters, KratosHTTPLogging(logger))
 	}
-
-	// Add authentication filter
 	if secret != "" {
-		opts = append(opts, http.Filter(authn.HTTPFilter(logger, secret, audience)))
+		filters = append(filters, authn.HTTPFilter(logger, secret, audience))
 	}
-
-	// Add CORS filter
-	opts = append(opts, http.Filter(DevCORSFilter()))
+	filters = append(filters, DevCORSFilter())
+	opts = append(opts, http.Filter(filters...))
 
 	if c != nil && c.Http != nil {
 		if c.Http.Network != "" {
@@ -50,7 +48,7 @@ func NewHTTPServer(logger *slog.Logger, c *conf.Server, secret, audience string,
 		return ctx.String(200, "ok")
 	})
 
-	RegisterDevLogin(srv, logger, secret, audience)
+	dev.RegisterDevLogin(srv, logger, secret, audience)
 	v1.RegisterInvestigationHTTPServer(srv, investigation)
 	return srv
 }

@@ -8,13 +8,14 @@ import (
 	"github.com/leixiaoxiao7/221b-go/internal/conf"
 	"github.com/leixiaoxiao7/221b-go/internal/service"
 
+	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
 	"github.com/go-kratos/kratos/v3/transport/grpc"
 )
 
 // NewGRPCServer builds the public gRPC server.
 func NewGRPCServer(logger *slog.Logger, c *conf.Server, secret, audience string, investigation *service.InvestigationService) *grpc.Server {
-	middlewares := []any{recovery.Recovery()}
+	middlewares := []middleware.Middleware{recovery.Recovery()}
 
 	// Add request logging middleware
 	if logger != nil {

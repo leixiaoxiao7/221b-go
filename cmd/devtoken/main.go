@@ -12,33 +12,96 @@ import (
 )
 
 func main() {
-	sub := flag.String("sub", "", "subject")
-	roles := flag.String("roles", "", "comma-separated roles")
-	tenant := flag.String("tenant", "", "tenant")
+	var (
+		tokenType  string
+		user       string
+		tenant     string
+		roles      string
+		caseID     string
+		secret     string
+		expiry     string
+	)
+
+	flag.StringVar(&tokenType, "type", "jwt", "Token type: jwt or mcp")
+	flag.StringVar(&user, "user", "alice", "Username")
+	flag.StringVar(&tenant, "tenant", "bank-hk-01", "Tenant ID")
+	flag.StringVar(&roles, "roles", "analyst", "Comma-separated roles")
+	flag.StringVar(&caseID, "case-id", "", "Case ID (required for MCP token)")
+	flag.StringVar(&secret, "secret", "demo-secret-change-in-production", "JWT secret")
+	flag.StringVar(&expiry, "expiry", "24h", "Token expiry duration (e.g., 24h, 10m)")
 	flag.Parse()
-	if *sub == "" || *tenant == "" {
-		fmt.Fprintln(os.Stderr, "sub and tenant are required")
-		os.Exit(2)
+
+	parser := authn.NewJWTParser(secret)
+
+	prin := &principal.Principal{
+		Sub:      user,
+		TenantID: tenant,
+		Roles:    parseRoles(roles),
+		CaseID:   caseID,
 	}
-	secret := os.Getenv("B221_DEV_JWT_SECRET")
-	if secret == "" {
-		secret = "dev-only-change-me"
-	}
-	var roleList []string
-	for _, role := range strings.Split(*roles, ",") {
-		role = strings.TrimSpace(role)
-		if role != "" {
-			roleList = append(roleList, role)
-		}
-	}
-	token, err := authn.Issue(secret, "b221-api", principal.Principal{
-		Sub:    *sub,
-		Tenant: *tenant,
-		Roles:  roleList,
-	}, time.Now().Add(time.Hour))
+
+	duration, err := time.ParseDuration(expiry)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintf(os.Stderr, "Invalid expiry duration: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println(token)
+
+	var token string
+
+	switch tokenType {
+	case "jwt":
+		token, err = parser.SignJWT(prin, duration)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to sign JWT: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("=== Standard JWT Token ===")
+		fmt.Printf("User: %s\n", user)
+		fmt.Printf("Tenant: %s\n", tenant)
+		fmt.Printf("Roles: %s\n", roles)
+		fmt.Printf("Expiry: %s\n", expiry)
+		fmt.Println()
+		fmt.Println("Token:")
+		fmt.Println(token)
+		fmt.Println()
+		fmt.Println("Usage:")
+		fmt.Printf("curl -H 'Authorization: Bearer %s' http://localhost:8000/v1/cases\n", token)
+
+	case "mcp":
+		if caseID == "" {
+			fmt.Fprintf(os.Stderr, "Error: --case-id is required for MCP token\n")
+			os.Exit(1)
+		}
+		token, err = parser.SignMCPToken(prin, duration)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to sign MCP token: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("=== MCP Delegation Token ===")
+		fmt.Printf("User: %s\n", user)
+		fmt.Printf("Tenant: %s\n", tenant)
+		fmt.Printf("Case ID: %s\n", caseID)
+		fmt.Printf("Expiry: %s\n", expiry)
+		fmt.Println()
+		fmt.Println("Token:")
+		fmt.Println(token)
+		fmt.Println()
+		fmt.Println("Usage:")
+		fmt.Printf("curl -H 'Authorization: Bearer %s' http://localhost:8100/mcp\n", token)
+
+	default:
+		fmt.Fprintf(os.Stderr, "Unknown token type: %s (use 'jwt' or 'mcp')\n", tokenType)
+		os.Exit(1)
+	}
+}
+
+func parseRoles(rolesStr string) []string {
+	if rolesStr == "" {
+		return nil
+	}
+	roles := strings.Split(rolesStr, ",")
+	for i := range roles {
+		roles[i] = strings.TrimSpace(roles[i])
+	}
+	return roles
 }

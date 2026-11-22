@@ -41,14 +41,14 @@ type TokenIssuer func(runID string) (string, error)
 
 // Copilot orchestrates agent runs and finding validation.
 type Copilot struct {
-	caseRepo    CaseRepo
-	runRepo     RunRepo
-	runner      AgentRunner
-	eventStore  EventStore
-	txm         TxManager
-	clock       model.Clock
-	idgen       model.IDGen
-	issueToken  TokenIssuer
+	caseRepo   CaseRepo
+	runRepo    RunRepo
+	runner     AgentRunner
+	eventStore EventStore
+	txm        TxManager
+	clock      model.Clock
+	idgen      model.IDGen
+	issueToken TokenIssuer
 }
 
 // NewCopilot builds a copilot use case.

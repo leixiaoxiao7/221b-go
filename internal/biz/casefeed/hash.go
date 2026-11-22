@@ -11,7 +11,8 @@ import (
 
 // ComputeHash implements the frozen hash formula from §5.2:
 // hash = sha256(prevHash || seq(8字节大端) || type || caseID || actorSub || actorAct ||
-//               at.UTC().Format(time.RFC3339Nano) || json.Marshal(payload))
+//
+//	at.UTC().Format(time.RFC3339Nano) || json.Marshal(payload))
 func ComputeHash(ev *model.Event) ([]byte, error) {
 	h := sha256.New()
 

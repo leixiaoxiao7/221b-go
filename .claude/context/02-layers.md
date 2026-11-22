@@ -1,79 +1,306 @@
-# 分层架构 (Layering)
+# 分层规范 (Layering Rules) v3.0
 
-> 221b-go 的分层、事务和查询边界
+> Kratos 分层架构与依赖方向 - 基于 CLAUDE.md
 
-## 依赖方向
+## 🏗️ 四层架构
 
-**唯一允许的依赖**：`server → service 或 mcphandler → biz ← data`
+```
+client ──► DTO ──► server ──► service ──► DO ──► biz ──► DO ──► data ──► PO ──► storage
+                                           ▲                ▲
+                                           │ declares       │ implements
+                                           └─── repo IF ────┘
 
-**禁止**：
-- `biz` 不得 import `api/b221`
-- `biz` 不得 import `internal/server`  
-- `biz` 不得 import `internal/data`
-- `biz` 不得 import Kratos transport
+DTO  Data Transfer Object — proto request / response
+DO   Domain Object        — 纯业务模型，无 proto，无 storage tags
+PO   Persistent Object    — storage 映射，data 层独有
+```
 
-## 业务逻辑隔离
+## 📦 分层职责
 
-**唯一能改案件状态**：`biz/adler`
+### Server 层 (`internal/server/`)
 
-**copilot 写回**：必须调用 adler
+**职责**: 协议处理，路由注册，中间件
 
-**无依赖包**：observation 和 radix 不依赖其他 biz 包
+**允许 import**:
+- ✅ `service` 包
+- ✅ Kratos transport (http/grpc)
+- ✅ 中间件
 
-## 内存事务
+**禁止 import**:
+- ❌ `biz` 包
+- ❌ `data` 包
+- ❌ `model` 包
 
-**Store 事务模型**：
-- 一把 `sync.RWMutex`
-- `InTx` 加写锁并把 tx 放进 ctx
-- ctx 里已有 tx 时 repo 不再加锁
+**示例**:
+```go
+// internal/server/http.go
+func NewHTTPServer(
+    cfg *conf.Server,
+    svc *service.InvestigationService, // ✅ 只依赖 service
+    authnFilter *authn.HTTPFilter,
+) *http.Server {
+    srv := http.NewServer(...)
+    v1.RegisterInvestigationServiceHTTPServer(srv, svc)
+    return srv
+}
+```
 
-**事务失败**：
-- 按撤销日志逆序回滚
-- 丢弃事件
+### Service 层 (`internal/service/`)
 
-**事务成功**：
-- 在释放锁之后再发布事件
+**职责**: DTO ↔ DO 转换，薄编排层
 
-## OpenOrAppend 流程
+**允许 import**:
+- ✅ `api/b221/v1` (DTO)
+- ✅ `biz` 包 (DO, usecase)
 
-**校验阶段**：
-- 先校验
-- 失败返回 `INVALID_ALERT` 且无写入
+**禁止 import**:
+- ❌ `data` 包
+- ❌ `server` 包
+- ❌ storage 相关 (sql, gorm, redis)
 
-**事务内**：
-- seen 已存在则只记 ack
-- 否则按 case_key 找未结案件或新建
-- 写证据和事件
-- 再 `seen.Put`
+**示例**:
+```go
+// internal/service/investigation.go
+type InvestigationService struct {
+    adler      *adler.AdlerUsecase      // ✅ 依赖 biz
+    observation *observation.ObservationUsecase
+    v1.UnimplementedInvestigationServiceServer
+}
 
-**事务提交后**：
-- 重复与否都调用幂等 `Project`
+func (s *InvestigationService) OpenOrAppend(
+    ctx context.Context,
+    req *v1.OpenOrAppendRequest,
+) (*v1.Case, error) {
+    // DTO → DO
+    alert := convertAlert(req.Alert) // ✅ 转换
+    
+    // 调用 biz 层
+    caseObj, err := s.adler.OpenOrAppend(ctx, alert) // ✅
+    if err != nil {
+        return nil, err
+    }
+    
+    // DO → DTO (内联)
+    return &v1.Case{ // ✅ 直接返回 DTO
+        CaseId:   caseObj.CaseID,
+        TenantId: caseObj.TenantID,
+        State:    caseObj.State,
+        // ...
+    }, nil
+}
+```
 
-## TraceFunds 规则
+### Biz 层 (`internal/biz/`) 🔥 核心规则
 
-**约束条件**：
-- 时间单调：下一跳 `BookedAt >=` 上一跳
-- 路径内不成环
-- 跳数、路径数、扩展次数有上限
+**职责**: 纯业务逻辑，Transport 无关
 
-**行为**：
-- 去掉金额守恒过滤
-- `to_account` 为空时每到一个节点输出一条路径
-- **这不是资金归因证明**
+**允许 import**:
+- ✅ `internal/biz/model` (DO)
+- ✅ `internal/biz/errs` (业务错误)
+- ✅ `internal/pkg/*` (principal, clock, idgen)
+- ✅ `context`, `time` 等标准库
 
-## 错误处理
+**绝对禁止 import** (v3.0 铁律):
+- ❌ `github.com/go-kratos/kratos/v3/transport/http`
+- ❌ `google.golang.org/grpc`
+- ❌ `github.com/twmb/franz-go` (Kafka)
+- ❌ `github.com/rabbitmq/amqp091-go` (RabbitMQ)
+- ❌ `github.com/modelcontextprotocol/go-sdk` (MCP)
+- ❌ `database/sql`, `github.com/lib/pq` (PostgreSQL)
+- ❌ `internal/server/*`
+- ❌ `internal/service/*`
+- ❌ `internal/data/*`
 
-**筛查失败**：
-- 返回稳定 reason
-- 不当成未命中
-- 对外 message 不带内部错误原文
+**为什么这么严格？**
+- ✅ 同一套业务逻辑可以被 HTTP、gRPC、Kafka、MCP 复用
+- ✅ 单元测试不依赖 transport 或 storage
+- ✅ 业务逻辑清晰独立
 
-## Kratos 配置
+**示例**:
+```go
+// internal/biz/adler/usecase.go
+type AdlerUsecase struct {
+    caseRepo  CaseRepo  // ✅ 接口，不是实现
+    alertRepo AlertRepo
+    txManager txmanager.TxManager
+    idgen     idgen.IDGen
+    clock     clock.Clock
+}
 
-**HTTP 超时**：
-- 从配置设为 10 秒
-- 不用默认 1 秒
+func (uc *AdlerUsecase) OpenOrAppend(
+    ctx context.Context,
+    alert *model.Alert, // ✅ DO，不是 DTO
+) (*model.Case, error) {
+    // ✅ 纯业务逻辑
+    // ❌ 不能有 HTTP、Kafka、SQL 相关代码
+    
+    return uc.caseRepo.Create(ctx, caseObj) // ✅ 通过接口
+}
+```
 
-**原生路由**：
-- `srv.Handle` 挂上的原生路由不经过 middleware
-- 鉴权放在 Filter 或 Wrap
+### Data 层 (`internal/data/`)
+
+**职责**: Repository 实现，DO ↔ PO 转换
+
+**允许 import**:
+- ✅ `internal/biz/model` (DO)
+- ✅ `database/sql`, `github.com/lib/pq`
+- ✅ `github.com/redis/go-redis/v9`
+- ✅ storage driver
+
+**禁止 import**:
+- ❌ `api/b221/v1` (DTO)
+- ❌ `internal/service`
+- ❌ `internal/server`
+
+**示例**:
+```go
+// internal/data/repo/case_repo.go
+type caseRepo struct {
+    data *Data
+}
+
+// ✅ 返回接口类型
+func NewCaseRepo(d *Data) biz.CaseRepo {
+    return &caseRepo{data: d}
+}
+
+func (r *caseRepo) Create(ctx context.Context, c *model.Case) error {
+    // DO → PO (如果需要)
+    // 直接操作 SQL
+    query := `INSERT INTO cases (...) VALUES (...)`
+    _, err := r.data.db.ExecContext(ctx, query, ...)
+    return err
+}
+```
+
+## 🔄 v3.0 新增层：Transport 入口层
+
+### Kafka Consumer (`internal/server/kafkaconsumer/`)
+
+```go
+// ✅ 只调用 biz 层
+func (c *AlertConsumer) handleRecord(ctx context.Context, record *kgo.Record) error {
+    var alert v1.Alert
+    json.Unmarshal(record.Value, &alert)
+    
+    // ✅ 调用 biz
+    _, err := c.adler.OpenOrAppend(ctx, convertAlert(&alert))
+    return err
+}
+```
+
+### RabbitMQ Worker (`internal/server/rabbitworker/`)
+
+```go
+// ✅ 只调用 biz 层
+func (w *InvestigationWorker) handleTask(ctx context.Context, msg amqp.Delivery) error {
+    var task InvestigationTask
+    json.Unmarshal(msg.Body, &task)
+    
+    // ✅ 调用 biz
+    return w.copilot.StartInvestigation(ctx, task.CaseID)
+}
+```
+
+### MCP Agent Gateway (`internal/server/agentgate/`)
+
+```go
+// ✅ 只调用 biz 层
+func (g *MCPGateway) handleGetCaseBrief(ctx context.Context, args map[string]interface{}) (interface{}, error) {
+    p := principal.FromContext(ctx)
+    
+    // ✅ 调用 biz
+    return g.copilot.GetCaseBrief(ctx, p.CaseID)
+}
+```
+
+## 🚨 违反分层的常见错误
+
+### ❌ 错误1: Biz 层 import transport
+
+```go
+// ❌ 错误
+package biz
+
+import "github.com/go-kratos/kratos/v3/transport/http" // ❌
+
+func (uc *Usecase) DoSomething(req *http.Request) { ... }
+```
+
+**正确做法**:
+```go
+// ✅ 正确
+package biz
+
+func (uc *Usecase) DoSomething(ctx context.Context, data *model.Data) error {
+    // 纯业务逻辑，不知道 HTTP 存在
+}
+```
+
+### ❌ 错误2: Service 层直接操作 SQL
+
+```go
+// ❌ 错误
+package service
+
+func (s *Service) GetCase(ctx context.Context, req *v1.GetCaseRequest) (*v1.Case, error) {
+    var c model.Case
+    s.db.QueryRow("SELECT * FROM cases ...").Scan(&c) // ❌ 直接 SQL
+    return &v1.Case{...}, nil
+}
+```
+
+**正确做法**:
+```go
+// ✅ 正确
+package service
+
+func (s *Service) GetCase(ctx context.Context, req *v1.GetCaseRequest) (*v1.Case, error) {
+    c, err := s.biz.GetCase(ctx, req.CaseId) // ✅ 调用 biz
+    if err != nil {
+        return nil, err
+    }
+    return &v1.Case{...}, nil
+}
+```
+
+### ❌ 错误3: Data 层 import DTO
+
+```go
+// ❌ 错误
+package repo
+
+import v1 "github.com/yourname/b221/api/b221/v1" // ❌
+
+func (r *repo) Create(ctx context.Context, req *v1.CreateCaseRequest) error {
+    // ...
+}
+```
+
+**正确做法**:
+```go
+// ✅ 正确
+package repo
+
+import "github.com/yourname/b221/internal/biz/model" // ✅
+
+func (r *repo) Create(ctx context.Context, c *model.Case) error {
+    // ...
+}
+```
+
+## 📖 参考文档
+
+- **Kratos 分层规范**: `CLAUDE.md`
+- **完整架构**: `docs/KRATOS_ARCHITECTURE_DESIGN_V3.md §2`
+- **实施指南**: `docs/IMPLEMENTATION_GUIDE.md`
+
+---
+
+**核心原则**: Biz 层 Transport 无关，Data 层 DTO 无关
+
+**更新日期**: 2026-11-22  
+**架构版本**: v3.0
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

@@ -1,28 +1,164 @@
+version: '3.8'
+
 services:
-  redpanda:
-    image: docker.redpanda.com/redpandadata/redpanda:v25.3.18
-    container_name: b221-redpanda
-    command:
-      - redpanda
-      - start
-      - --kafka-addr
-      - internal://0.0.0.0:9092,external://0.0.0.0:19092
-      - --advertise-kafka-addr
-      - internal://redpanda:9092,external://127.0.0.1:19092
-      - --pandaproxy-addr
-      - internal://0.0.0.0:8082
-      - --advertise-pandaproxy-addr
-      - internal://redpanda:8082
-      - --schema-registry-addr
-      - internal://0.0.0.0:8081
-      - --rpc-addr
-      - redpanda:33145
-      - --advertise-rpc-addr
-      - redpanda:33145
-      - --mode
-      - dev-container
-      - --smp
-      - "1"
-      - --default-log-level=info
+  # =====================================================
+  # PostgreSQL Business Database
+  # =====================================================
+  postgres-business:
+    image: postgres:14-alpine
+    container_name: 221b-business-postgres
+    environment:
+      POSTGRES_USER: b221
+      POSTGRES_PASSWORD: dev-password-business
+      POSTGRES_DB: 221b_business
     ports:
-      - "19092:19092"
+      - "5432:5432"
+    volumes:
+      - business_pg_data:/var/lib/postgresql/data
+      - ./db/business-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "b221", "-d", "221b_business"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - 221b-network
+
+  # =====================================================
+  # Redis (Cache & Idempotency)
+  # =====================================================
+  redis:
+    image: redis:7-alpine
+    container_name: 221b-redis
+    command: redis-server --appendonly yes --requirepass dev-password-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - 221b-network
+
+  # =====================================================
+  # RedPanda (Kafka-compatible)
+  # =====================================================
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.9
+    container_name: 221b-redpanda
+    command:
+      - redpanda start
+      - --smp 1
+      - --memory 1G
+      - --reserve-memory 0M
+      - --overprovisioned
+      - --node-id 0
+      - --kafka-addr PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092
+      - --advertise-kafka-addr PLAINTEXT://redpanda:29092,OUTSIDE://localhost:9092
+    ports:
+      - "9092:9092"   # Kafka API
+      - "9644:9644"   # Admin API
+      - "8082:8082"   # Schema Registry (optional)
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9644/v1/status/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - 221b-network
+
+  # =====================================================
+  # RabbitMQ (Task Queue)
+  # =====================================================
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: 221b-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"   # AMQP
+      - "15672:15672" # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - 221b-network
+
+  # =====================================================
+  # Initialize Kafka Topics (run once)
+  # =====================================================
+  kafka-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.9
+    container_name: 221b-kafka-init
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        rpk topic create alerts.v1 --brokers=redpanda:29092 --partitions=3 --replicas=1
+        rpk topic create alerts.dlq.v1 --brokers=redpanda:29092 --partitions=1 --replicas=1
+        echo "Kafka topics created successfully"
+    networks:
+      - 221b-network
+    restart: "no"
+
+  # =====================================================
+  # Initialize RabbitMQ Queues (run once)
+  # =====================================================
+  rabbitmq-init:
+    image: curlimages/curl:latest
+    container_name: 221b-rabbitmq-init
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        sleep 5
+        curl -u guest:guest -X PUT http://rabbitmq:15672/api/exchanges/%2F/investigation \
+          -H "Content-Type: application/json" \
+          -d '{"type":"direct","durable":true}'
+
+        curl -u guest:guest -X PUT http://rabbitmq:15672/api/queues/%2F/investigation.start \
+          -H "Content-Type: application/json" \
+          -d '{"durable":true}'
+
+        curl -u guest:guest -X POST http://rabbitmq:15672/api/bindings/%2F/e/investigation/q/investigation.start \
+          -H "Content-Type: application/json" \
+          -d '{"routing_key":"investigation.start"}'
+
+        echo "RabbitMQ queues initialized successfully"
+    networks:
+      - 221b-network
+    restart: "no"
+
+# =====================================================
+# Volumes
+# =====================================================
+volumes:
+  business_pg_data:
+    driver: local
+  redis_data:
+    driver: local
+  redpanda_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+
+# =====================================================
+# Networks
+# =====================================================
+networks:
+  221b-network:
+    driver: bridge

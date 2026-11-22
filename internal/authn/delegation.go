@@ -26,6 +26,72 @@ type DelegationClaims struct {
 	RunID  string   `json:"run_id"`
 }
 
+// MCPTokenClaims represents the claims in an MCP delegation token with tool whitelist.
+type MCPTokenClaims struct {
+	jwt.RegisteredClaims
+	TenantID      string   `json:"tenant_id"`
+	CaseID        string   `json:"case_id"`
+	ToolWhitelist []string `json:"tool_whitelist"`
+	TokenType     string   `json:"token_type"` // "mcp_delegation"
+}
+
+// DelegationTokenIssuer issues and validates MCP delegation tokens.
+type DelegationTokenIssuer struct {
+	signingKey []byte
+}
+
+// NewDelegationTokenIssuer creates a new MCP token issuer.
+func NewDelegationTokenIssuer(signingKey string) *DelegationTokenIssuer {
+	return &DelegationTokenIssuer{
+		signingKey: []byte(signingKey),
+	}
+}
+
+// IssueMCPToken signs an MCP delegation token with tool whitelist.
+// toolWhitelist: allowed tools like ["get_case_detail", "list_alerts", "list_orders", "query_graph", "append_evidence"]
+func (d *DelegationTokenIssuer) IssueMCPToken(tenantID, caseID string, toolWhitelist []string, expiry time.Duration) (string, error) {
+	now := time.Now()
+	claims := MCPTokenClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(now.Add(expiry)),
+			IssuedAt:  jwt.NewNumericDate(now),
+			NotBefore: jwt.NewNumericDate(now),
+			Issuer:    "221b-system",
+			Subject:   caseID,
+		},
+		TenantID:      tenantID,
+		CaseID:        caseID,
+		ToolWhitelist: toolWhitelist,
+		TokenType:     "mcp_delegation",
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(d.signingKey)
+}
+
+// ValidateMCPToken validates an MCP token and returns the claims.
+func (d *DelegationTokenIssuer) ValidateMCPToken(tokenString string) (*MCPTokenClaims, error) {
+	token, err := jwt.ParseWithClaims(tokenString, &MCPTokenClaims{}, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		return d.signingKey, nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	if claims, ok := token.Claims.(*MCPTokenClaims); ok && token.Valid {
+		if claims.TokenType != "mcp_delegation" {
+			return nil, errors.New("invalid token type")
+		}
+		return claims, nil
+	}
+
+	return nil, errors.New("invalid token")
+}
+
 // IssueDelegation signs a delegation token for an agent.
 func IssueDelegation(secret string, p principal.Principal, runID string, ttl time.Duration) (string, error) {
 	now := time.Now()
@@ -174,4 +240,3 @@ func (m *DelegationMiddleware) Wrap(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
-

@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leixiaoxiao7/221b-go/internal/authn"
 	"github.com/leixiaoxiao7/221b-go/internal/conf"
+	pkgauth "github.com/leixiaoxiao7/221b-go/internal/authn"
+	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -72,5 +75,22 @@ func TestHealthz(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("app did not stop")
+	}
+}
+
+func TestPhase0TokenAcceptedByServerParser(t *testing.T) {
+	const secret = "dev-only-change-me"
+	raw, err := pkgauth.NewJWTParser(secret).SignJWT(&principal.Principal{
+		Sub: "alice", TenantID: "bank-hk-01", Roles: []string{"analyst"},
+	}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := authn.Parse(nil, "Bearer "+raw, secret, "b221-api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Sub != "alice" || p.EffectiveTenant() != "bank-hk-01" || !p.Has("analyst") {
+		t.Fatalf("principal = %+v", p)
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/leixiaoxiao7/221b-go/internal/biz/observation"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
 	"github.com/leixiaoxiao7/221b-go/internal/data"
-	"github.com/leixiaoxiao7/221b-go/internal/data/memory"
+	"github.com/leixiaoxiao7/221b-go/internal/testkit/memory"
 )
 
 // Biz is an in-memory stack with no network.

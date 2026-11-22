@@ -2,15 +2,18 @@ package service
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	v1 "github.com/leixiaoxiao7/221b-go/api/b221/v1"
 	"github.com/leixiaoxiao7/221b-go/internal/biz"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/observation"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
+	"github.com/leixiaoxiao7/221b-go/internal/data"
 	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -23,11 +26,24 @@ type InvestigationService struct {
 	obs      *observation.Usecase
 	radix    *radix.Usecase
 	verifier *casefeed.AuditVerifier
+	cases    model.BusinessCaseRepo
+	data     *data.Data // For direct queries
 }
 
 // NewInvestigationService returns the transport adapter.
 func NewInvestigationService(a *adler.Usecase, o *observation.Usecase, r *radix.Usecase, v *casefeed.AuditVerifier) *InvestigationService {
 	return &InvestigationService{adler: a, obs: o, radix: r, verifier: v}
+}
+
+// NewPostgresInvestigationService serves case reads and writes from PostgreSQL.
+func NewPostgresInvestigationService(cases model.BusinessCaseRepo) *InvestigationService {
+	return &InvestigationService{cases: cases}
+}
+
+// WithData adds database access for alerts/evidences queries.
+func (s *InvestigationService) WithData(d *data.Data) *InvestigationService {
+	s.data = d
+	return s
 }
 
 func (s *InvestigationService) OpenOrAppend(ctx context.Context, req *v1.OpenOrAppendRequest) (*v1.CaseAck, error) {
@@ -51,6 +67,13 @@ func (s *InvestigationService) GetCase(ctx context.Context, req *v1.GetCaseReque
 	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
 		return nil, err
 	}
+	if s.cases != nil {
+		c, err := s.cases.GetByID(ctx, req.GetCaseId())
+		if err != nil {
+			return nil, err
+		}
+		return businessCaseToProto(c), nil
+	}
 	c, err := s.adler.Get(ctx, req.GetCaseId())
 	if err != nil {
 		return nil, err
@@ -63,6 +86,32 @@ func (s *InvestigationService) ListCases(ctx context.Context, req *v1.ListCasesR
 		return nil, err
 	}
 	p, _ := principal.From(ctx)
+	if s.cases != nil {
+		offset := 0
+		if req.GetPageToken() != "" {
+			n, err := strconv.Atoi(req.GetPageToken())
+			if err != nil || n < 0 {
+				return nil, errs.InvalidArgument("page_token")
+			}
+			offset = n
+		}
+		limit := int(req.GetPageSize())
+		if limit <= 0 || limit > 200 {
+			limit = 50
+		}
+		rows, err := s.cases.List(ctx, p.Tenant, dbStateFilter(req.GetState()), offset, limit)
+		if err != nil {
+			return nil, err
+		}
+		out := &v1.ListCasesResponse{Cases: make([]*v1.Case, 0, len(rows))}
+		if len(rows) == limit {
+			out.NextPageToken = strconv.Itoa(offset + limit)
+		}
+		for _, row := range rows {
+			out.Cases = append(out.Cases, businessCaseToProto(row))
+		}
+		return out, nil
+	}
 	cases, next, err := s.adler.List(ctx, p.Tenant, stateFromProto(req.GetState()), int(req.GetPageSize()), req.GetPageToken())
 	if err != nil {
 		return nil, err
@@ -184,9 +233,9 @@ func (s *InvestigationService) VerifyAudit(ctx context.Context, req *v1.VerifyAu
 		return nil, err
 	}
 	return &v1.VerifyAuditResponse{
-		Ok:           ok,
-		Events:       events,
-		BrokenAtSeq:  brokenAt,
+		Ok:          ok,
+		Events:      events,
+		BrokenAtSeq: brokenAt,
 	}, nil
 }
 
@@ -222,6 +271,51 @@ func alertFromProto(a *v1.Alert) model.Alert {
 		out.Documents = append(out.Documents, model.Document{DocID: doc.GetDocId(), Languages: append([]string(nil), doc.GetLanguages()...)})
 	}
 	return out
+}
+
+func businessCaseToProto(c *model.BusinessCase) *v1.Case {
+	if c == nil {
+		return nil
+	}
+	return &v1.Case{
+		CaseId:    c.CaseID,
+		TenantId:  c.TenantID,
+		CaseKey:   c.CaseKey,
+		State:     dbStateToProto(c.State),
+		Version:   int64(c.Version),
+		CreatedAt: timestamppb.New(c.CreatedAt),
+		UpdatedAt: timestamppb.New(c.UpdatedAt),
+	}
+}
+
+func dbStateFilter(s v1.CaseState) string {
+	switch s {
+	case v1.CaseState_CASE_STATE_NEW:
+		return "pending"
+	case v1.CaseState_CASE_STATE_INVESTIGATING:
+		return "running"
+	case v1.CaseState_CASE_STATE_WAITING_HUMAN:
+		return "waiting_human"
+	case v1.CaseState_CASE_STATE_CLOSED_STR, v1.CaseState_CASE_STATE_CLOSED_FP:
+		return "done"
+	default:
+		return ""
+	}
+}
+
+func dbStateToProto(state string) v1.CaseState {
+	switch state {
+	case "pending":
+		return v1.CaseState_CASE_STATE_NEW
+	case "running":
+		return v1.CaseState_CASE_STATE_INVESTIGATING
+	case "waiting_human":
+		return v1.CaseState_CASE_STATE_WAITING_HUMAN
+	case "done":
+		return v1.CaseState_CASE_STATE_CLOSED_FP
+	default:
+		return v1.CaseState_CASE_STATE_UNSPECIFIED
+	}
 }
 
 func caseToProto(c *model.Case) *v1.Case {
@@ -332,3 +426,119 @@ func ts(t *timestamppb.Timestamp) time.Time {
 	}
 	return t.AsTime()
 }
+
+// Phase 4: Placeholder methods for alerts/evidences lists
+// These would require proto additions to fully implement
+// Commenting out until proto is regenerated
+
+/*
+// ListAlerts returns alerts for a case (Phase 4 addition - requires proto update).
+func (s *InvestigationService) ListAlerts(ctx context.Context, req *v1.ListAlertsRequest) (*v1.ListAlertsResponse, error) {
+	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+		return nil, err
+	}
+
+	// Verify case exists and user has access
+	if s.cases != nil {
+		if _, err := s.cases.GetByID(ctx, req.GetCaseId()); err != nil {
+			return nil, err
+		}
+	}
+
+	// If no data access, return empty list
+	if s.data == nil {
+		return &v1.ListAlertsResponse{Alerts: []*v1.Alert{}}, nil
+	}
+
+	// Query alerts table
+	query := `
+		SELECT alert_id, tenant_id, case_id, alert_type, severity,
+		       account_no, subject_name, counterparty, amount_minor, currency, alert_time
+		FROM alerts
+		WHERE case_id = $1
+		ORDER BY alert_time DESC
+	`
+
+	rows, err := s.data.GetExecutor(ctx).QueryContext(ctx, query, req.GetCaseId())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	alerts := []*v1.Alert{}
+	for rows.Next() {
+		var alertId, tenantId, caseId, alertType, severity string
+		var accountNo, subjectName, counterparty, currency sql.NullString
+		var amountMinor sql.NullInt64
+		var alertTime time.Time
+
+		err := rows.Scan(&alertId, &tenantId, &caseId, &alertType, &severity,
+			&accountNo, &subjectName, &counterparty, &amountMinor, &currency, &alertTime)
+		if err != nil {
+			return nil, err
+		}
+
+		// Would need to populate v1.Alert properly
+		// alerts = append(alerts, &v1.Alert{...})
+	}
+
+	return &v1.ListAlertsResponse{Alerts: alerts}, nil
+}
+
+// ListEvidences returns evidences for a case (Phase 4 addition - requires proto update).
+func (s *InvestigationService) ListEvidences(ctx context.Context, req *v1.ListEvidencesRequest) (*v1.ListEvidencesResponse, error) {
+	if err := biz.RequireRole(ctx, "analyst", "mlro"); err != nil {
+		return nil, err
+	}
+
+	// Verify case exists and user has access
+	if s.cases != nil {
+		if _, err := s.cases.GetByID(ctx, req.GetCaseId()); err != nil {
+			return nil, err
+		}
+	}
+
+	// If no data access, return empty list
+	if s.data == nil {
+		return &v1.ListEvidencesResponse{Evidence: []*v1.Evidence{}}, nil
+	}
+
+	// Query evidences table
+	query := `
+		SELECT evidence_id, evidence_type, title, content, source, created_by, created_at
+		FROM evidences
+		WHERE case_id = $1
+		ORDER BY created_at DESC
+	`
+
+	rows, err := s.data.GetExecutor(ctx).QueryContext(ctx, query, req.GetCaseId())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	evidences := []*v1.Evidence{}
+	for rows.Next() {
+		var evidenceId, evidenceType, source, createdBy string
+		var title, content sql.NullString
+		var createdAt time.Time
+
+		err := rows.Scan(&evidenceId, &evidenceType, &title, &content, &source, &createdBy, &createdAt)
+		if err != nil {
+			return nil, err
+		}
+
+		// Would need to populate v1.Evidence properly with RefID, etc.
+		e := &v1.Evidence{
+			EvidenceId: evidenceId,
+			Kind:       evidenceType,
+			CreatedBy:  createdBy,
+			CreatedAt:  timestamppb.New(createdAt),
+		}
+		evidences = append(evidences, e)
+	}
+
+	return &v1.ListEvidencesResponse{Evidence: evidences}, nil
+}
+*/
+
