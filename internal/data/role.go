@@ -71,7 +71,7 @@ func envInt(key string, fallback int) int {
 // must connect as a role that does not.
 func EnsureAppRole(ctx context.Context, cfg *Config) error {
 	admin := cfg.AdminConfig()
-	db, err := sql.Open("postgres", admin.connStr())
+	db, err := sql.Open("postgres", admin.ConnStr())
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func EnsureAppRole(ctx context.Context, cfg *Config) error {
 	return nil
 }
 
-func (c Config) connStr() string {
+func (c Config) ConnStr() string {
 	return fmt.Sprintf(
 		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
 		c.Host, c.Port, c.Username, c.Password, c.Database,

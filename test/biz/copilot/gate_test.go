@@ -242,7 +242,7 @@ func TestGate_AcceptedTransitions(t *testing.T) {
 	}
 
 	// Check finding.accepted event
-	events, _ := bz.Events.ListAll(ctx, "bank-hk-01", "case-1")
+	events, _ := bz.Store.ListAll(ctx, "bank-hk-01", "case-1")
 	foundAccepted := false
 	for _, ev := range events {
 		if ev.Type == "finding.accepted" {
@@ -294,7 +294,7 @@ func TestGate_RejectedKeepsState(t *testing.T) {
 	}
 
 	// Check finding.rejected event
-	events, _ := bz.Events.ListAll(ctx, "bank-hk-01", "case-1")
+	events, _ := bz.Store.ListAll(ctx, "bank-hk-01", "case-1")
 	foundRejected := false
 	for _, ev := range events {
 		if ev.Type == "finding.rejected" {

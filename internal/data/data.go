@@ -42,7 +42,7 @@ func NewData(cfg *Config, logger *slog.Logger) (*Data, func(), error) {
 		cfg.MaxOpenConns = 50
 	}
 
-	connStr := cfg.connStr()
+	connStr := cfg.ConnStr()
 
 	// Open database connection
 	db, err := sql.Open("postgres", connStr)

@@ -123,16 +123,17 @@ func TestStateMachine_TransitionTable(t *testing.T) {
 func TestSubmitReview_RequiresAnalyst(t *testing.T) {
 	bz := testkit.NewBiz(t)
 	scn := testkit.LoadScenario(t)
-	ctx := principal.With(context.Background(), scn.Alice())
+	alice := principal.Principal{Sub: "alice", Tenant: "bank-hk-01", Roles: []string{"analyst", "mlro"}}
+	ctx := principal.With(context.Background(), alice)
 
-	// Ingest to create case-2
-	_, err := bz.Adler.OpenOrAppend(ctx, scn.Alert("AL-1"))
+	// Ingest to create the case (AL-1 creates, AL-2 appends to the same case)
+	ack1, err := bz.Adler.OpenOrAppend(ctx, scn.Alert("AL-1"))
 	require.NoError(t, err)
 	_, err = bz.Adler.OpenOrAppend(ctx, scn.Alert("AL-2"))
 	require.NoError(t, err)
 
 	// Move to PENDING_REVIEW state (via copilot flow)
-	c, err := bz.Adler.GetCase(ctx, "bank-hk-01", "case-2")
+	c, err := bz.Adler.GetCase(ctx, "bank-hk-01", ack1.CaseID)
 	require.NoError(t, err)
 
 	// Manually transition to INVESTIGATING then PENDING_REVIEW for test
@@ -142,21 +143,21 @@ func TestSubmitReview_RequiresAnalyst(t *testing.T) {
 		return bz.CaseRepo.Save(ctx, c, c.Version)
 	})
 	require.NoError(t, err)
-	c.Version++ // increment after save
+	c.Version++ // masked: the GetCase below re-reads the stored version anyway
 
 	// Try with only mlro role
 	mlroOnly := principal.Principal{Sub: "mlro-only", Tenant: "bank-hk-01", Roles: []string{"mlro"}}
 	ctxMLRO := principal.With(context.Background(), mlroOnly)
 
 	// Should work - mlro is allowed
-	c, err = bz.Adler.GetCase(ctxMLRO, "bank-hk-01", "case-2")
+	c, err = bz.Adler.GetCase(ctxMLRO, "bank-hk-01", ack1.CaseID)
 	require.NoError(t, err)
 
-	_, err = bz.Adler.SubmitReview(ctxMLRO, "bank-hk-01", "case-2", "STR", "test note", c.Version)
+	_, err = bz.Adler.SubmitReview(ctxMLRO, "bank-hk-01", ack1.CaseID, "STR", "test note", c.Version)
 	assert.NoError(t, err)
 
 	// Try from wrong state
-	_, err = bz.Adler.SubmitReview(ctx, "bank-hk-01", "case-2", "FP", "", c.Version+1)
+	_, err = bz.Adler.SubmitReview(ctx, "bank-hk-01", ack1.CaseID, "FP", "", c.Version+1)
 	assert.Error(t, err)
 	assert.Equal(t, errs.ReasonIllegalStateTransition, errs.Reason(err))
 }
@@ -164,7 +165,6 @@ func TestSubmitReview_RequiresAnalyst(t *testing.T) {
 // TestApprove_FourEyesViolation checks that submitter != approver.
 func TestApprove_FourEyesViolation(t *testing.T) {
 	bz := testkit.NewBiz(t)
-	scn := testkit.LoadScenario(t)
 
 	alice := principal.Principal{Sub: "alice", Tenant: "bank-hk-01", Roles: []string{"analyst", "mlro"}}
 	ctxAlice := principal.With(context.Background(), alice)
@@ -227,7 +227,7 @@ func TestApprove_STRCloses(t *testing.T) {
 	assert.Equal(t, model.StateClosedSTR, cAfter.State)
 
 	// Check event
-	events, err := bz.Feed.ListAll(ctxBob, c.TenantID, c.ID)
+	events, err := bz.Store.ListAll(ctxBob, c.TenantID, c.ID)
 	require.NoError(t, err)
 	hasApproved := false
 	hasStateChanged := false
@@ -301,7 +301,7 @@ func TestApprove_ReturnToInvestigating(t *testing.T) {
 	assert.Equal(t, model.StateInvestigating, cAfter.State)
 
 	// Check for review.returned event
-	events, err := bz.Feed.ListAll(ctxBob, c.TenantID, c.ID)
+	events, err := bz.Store.ListAll(ctxBob, c.TenantID, c.ID)
 	require.NoError(t, err)
 	hasReturned := false
 	for _, ev := range events {
@@ -349,11 +349,10 @@ func TestClosedCase_NewAlertOpensNewCase(t *testing.T) {
 	ctxAlice := principal.With(context.Background(), alice)
 	ctxBob := principal.With(context.Background(), bob)
 
-	// Create and close case-2
+	// Create and close the case
 	ack1, err := bz.Adler.OpenOrAppend(ctxAlice, scn.Alert("AL-1"))
 	require.NoError(t, err)
 	assert.Equal(t, "created", ack1.Outcome)
-	assert.Equal(t, "case-2", ack1.CaseID) // first case is seed
 
 	// Manually close it
 	c, err := bz.Adler.GetCase(ctxAlice, "bank-hk-01", ack1.CaseID)
@@ -367,7 +366,7 @@ func TestClosedCase_NewAlertOpensNewCase(t *testing.T) {
 		return bz.CaseRepo.Save(ctx, c, c.Version)
 	})
 	require.NoError(t, err)
-	c.Version++
+	// Save already bumped c.Version to the stored version.
 
 	_, err = bz.Adler.ApproveReview(ctxBob, c.TenantID, c.ID, "APPROVE", "", c.Version)
 	require.NoError(t, err)
@@ -378,6 +377,5 @@ func TestClosedCase_NewAlertOpensNewCase(t *testing.T) {
 	ack2, err := bz.Adler.OpenOrAppend(ctxAlice, newAlert)
 	require.NoError(t, err)
 	assert.Equal(t, "created", ack2.Outcome)
-	assert.Equal(t, "case-3", ack2.CaseID) // new case id
-	assert.NotEqual(t, ack1.CaseID, ack2.CaseID)
+	assert.NotEqual(t, ack1.CaseID, ack2.CaseID) // closed case_key opens a new case
 }

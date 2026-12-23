@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/leixiaoxiao7/221b-go/internal/biz/copilot"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/errs"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 	"github.com/leixiaoxiao7/221b-go/internal/testkit"
@@ -34,14 +35,14 @@ func TestStart_ThreadIDIsCaseID(t *testing.T) {
 	bz.Cases.Save(ctx, cs, 0)
 
 	runner := &fakeRunner{}
-	copilot := NewCopilot(
+	copilot := copilot.NewCopilot(
 		bz.Cases,
 		bz.Runs,
 		runner,
 		bz.Events,
 		bz.TxManager,
 		bz.Clock,
-		bz.IDGen,
+		bz.IDs,
 		func(runID string) (string, error) { return "token-" + runID, nil },
 	)
 
@@ -69,7 +70,7 @@ func TestStart_ThreadIDIsCaseID(t *testing.T) {
 	}
 
 	// Check event
-	events, _ := bz.Events.ListAll(ctx, "bank-hk-01", "case-1")
+	events, _ := bz.Store.ListAll(ctx, "bank-hk-01", "case-1")
 	foundStart := false
 	for _, ev := range events {
 		if ev.Type == "agent.run_started" {
@@ -95,14 +96,14 @@ func TestStart_IdempotentActiveRun(t *testing.T) {
 
 	callCount := 0
 	runner := &fakeRunner{}
-	copilot := NewCopilot(
+	copilot := copilot.NewCopilot(
 		bz.Cases,
 		bz.Runs,
 		runner,
 		bz.Events,
 		bz.TxManager,
 		bz.Clock,
-		bz.IDGen,
+		bz.IDs,
 		func(runID string) (string, error) {
 			callCount++
 			return "token-" + runID, nil
@@ -141,14 +142,14 @@ func TestStart_AgentUnavailableCompensates(t *testing.T) {
 	bz.Cases.Save(ctx, cs, 0)
 
 	runner := &fakeRunner{fail: true}
-	copilot := NewCopilot(
+	copilot := copilot.NewCopilot(
 		bz.Cases,
 		bz.Runs,
 		runner,
 		bz.Events,
 		bz.TxManager,
 		bz.Clock,
-		bz.IDGen,
+		bz.IDs,
 		func(runID string) (string, error) { return "token-" + runID, nil },
 	)
 
@@ -168,7 +169,7 @@ func TestStart_AgentUnavailableCompensates(t *testing.T) {
 	}
 
 	// Check for agent.run_failed event
-	events, _ := bz.Events.ListAll(ctx, "bank-hk-01", "case-1")
+	events, _ := bz.Store.ListAll(ctx, "bank-hk-01", "case-1")
 	foundFailed := false
 	for _, ev := range events {
 		if ev.Type == "agent.run_failed" {

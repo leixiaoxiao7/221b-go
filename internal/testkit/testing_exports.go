@@ -1,9 +1,8 @@
 // Package testkit provides testing utilities and exports private APIs
 // for external test packages.
 //
-// Build tag 'testing' ensures these exports are only available during tests.
-//go:build testing
-
+// Only *_test.go files import this package, so these exports never reach
+// the production binary.
 package testkit
 
 import (

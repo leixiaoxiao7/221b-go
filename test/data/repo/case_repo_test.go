@@ -18,7 +18,6 @@ import (
 	"github.com/leixiaoxiao7/221b-go/internal/data/postgres"
 	"github.com/leixiaoxiao7/221b-go/internal/data/repo"
 	"github.com/leixiaoxiao7/221b-go/internal/pkg/principal"
-	"github.com/leixiaoxiao7/221b-go/internal/testkit"
 )
 
 func TestMain(m *testing.M) {
@@ -129,12 +128,12 @@ func TestCaseRepo_Update(t *testing.T) {
 	c := sample("case-2", tenant, "key-2")
 	require.NoError(t, r.Create(ctx, c))
 
-	c.State = "completed"
+	c.State = "done"
 	require.NoError(t, r.Update(ctx, c))
 
 	got, err := r.GetByID(ctx, "case-2")
 	require.NoError(t, err)
-	assert.Equal(t, "completed", got.State)
+	assert.Equal(t, "done", got.State)
 	assert.Equal(t, 2, got.Version) // Version should increment
 }
 

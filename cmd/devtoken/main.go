@@ -31,10 +31,9 @@ func main() {
 	flag.StringVar(&expiry, "expiry", "24h", "Token expiry duration (e.g., 24h, 10m)")
 	flag.Parse()
 
-	parser := authn.NewJWTParser(secret)
-
 	prin := &principal.Principal{
 		Sub:      user,
+		Tenant:   tenant,
 		TenantID: tenant,
 		Roles:    parseRoles(roles),
 		CaseID:   caseID,
@@ -50,7 +49,7 @@ func main() {
 
 	switch tokenType {
 	case "jwt":
-		token, err = parser.SignJWT(prin, duration)
+		token, err = authn.Issue(secret, "b221-api", *prin, time.Now().Add(duration))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to sign JWT: %v\n", err)
 			os.Exit(1)
@@ -72,7 +71,15 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error: --case-id is required for MCP token\n")
 			os.Exit(1)
 		}
-		token, err = parser.SignMCPToken(prin, duration)
+		issuer := authn.NewDelegationTokenIssuer(secret)
+		toolWhitelist := []string{
+			"get_case_brief",
+			"expand_neighborhood",
+			"trace_funds",
+			"radix_search",
+			"propose_finding",
+		}
+		token, err = issuer.IssueMCPToken(tenant, caseID, toolWhitelist, duration)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to sign MCP token: %v\n", err)
 			os.Exit(1)

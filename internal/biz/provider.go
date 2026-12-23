@@ -1,6 +1,8 @@
 package biz
 
 import (
+	"context"
+
 	"github.com/google/wire"
 
 	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
@@ -37,11 +39,26 @@ func ProvideAdlerUsecase(
 	return adler.New(tx, cases, finder, seen, feed, projector, clock, idGen)
 }
 
+// caseReader is the intersection observation.New needs: per-tenant Get plus
+// cross-tenant FindByID. Neither adler.CaseRepo nor adler.CaseFinder alone
+// satisfies it; the concrete repos do.
+type caseReader interface {
+	Get(ctx context.Context, tenant, caseID string) (*model.Case, error)
+	FindByID(ctx context.Context, caseID string) (*model.Case, error)
+}
+
+// subjectGraph is the intersection observation.New needs: the graph repo
+// plus cross-case Subjects listing. The concrete repos satisfy it.
+type subjectGraph interface {
+	observation.GraphRepo
+	Subjects(ctx context.Context, tenant string) ([]model.Node, error)
+}
+
 // ProvideObservationUsecase provides the observation usecase.
 func ProvideObservationUsecase(
 	tx adler.TxManager, // reuse adler.TxManager interface
-	cases adler.CaseFinder, // reuse adler.CaseFinder interface
-	graph observation.GraphRepo,
+	cases caseReader,
+	graph subjectGraph,
 	feed casefeed.EventStore,
 	clock model.Clock,
 ) *observation.Usecase {
@@ -62,11 +79,18 @@ func ProvideCopilot(
 	return copilot.NewCopilot(caseRepo, runRepo, runner, eventStore, txm, clock, idgen, issueToken)
 }
 
+// radixCaseFinder is the intersection radix.New needs: cross-tenant
+// FindByID plus versioned Save. The concrete case repos satisfy it.
+type radixCaseFinder interface {
+	FindByID(ctx context.Context, caseID string) (*model.Case, error)
+	Save(ctx context.Context, c *model.Case, expectedVersion int64) error
+}
+
 // ProvideRadixUsecase provides the radix usecase.
 func ProvideRadixUsecase(
 	src radix.Source,
 	tx adler.TxManager, // reuse adler.TxManager
-	cases adler.CaseFinder, // reuse adler.CaseFinder
+	cases radixCaseFinder,
 	feed casefeed.EventStore,
 	clock model.Clock,
 	idGen model.IDGen,

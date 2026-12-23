@@ -26,7 +26,7 @@ type server struct {
 }
 
 func main() {
-	addr := flag.String("addr", ":7000", "listen address")
+	addr := flag.String("addr", ":7100", "listen address")
 	attack := flag.Bool("attack", false, "run attack mode")
 	caseID := flag.String("case", "", "case ID for attack mode")
 	flag.Parse()
