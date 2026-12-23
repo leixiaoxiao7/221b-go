@@ -6,9 +6,11 @@ import (
 	"log/slog"
 
 	"github.com/go-kratos/kratos/v3"
+	"github.com/go-kratos/kratos/v3/transport"
 
 	"github.com/leixiaoxiao7/221b-go/internal/biz/adler"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/casefeed"
+	"github.com/leixiaoxiao7/221b-go/internal/biz/copilot"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/model"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/observation"
 	"github.com/leixiaoxiao7/221b-go/internal/biz/radix"
@@ -80,7 +82,12 @@ func wireAppManual(bc *conf.Bootstrap, logger *slog.Logger) (*kratos.App, func()
 	eventStore := repo.NewEventStore(d, txMgr)
 
 	// Neo4j graph source (optional): GetGraph prefers it; PG stays fallback.
-	graphSource := dataneo4j.NewClient(dataneo4j.ConfigFromEnv(), logger)
+	// Assign only a live client to GraphSource; a nil *Client in an interface is still != nil.
+	neo4jClient := dataneo4j.NewClient(dataneo4j.ConfigFromEnv(), logger)
+	var graphSource service.GraphSource
+	if neo4jClient != nil {
+		graphSource = neo4jClient
+	}
 
 	// Biz layer
 	clock := provideClock()
@@ -105,15 +112,24 @@ func wireAppManual(bc *conf.Bootstrap, logger *slog.Logger) (*kratos.App, func()
 		WithEvents(eventStore).
 		WithGraphSource(graphSource)
 
+	copilotGate := copilot.NewGate(adlerCaseRepo, graphRepo, eventStore, txMgr, clock)
+
 	// Server layer
 	grpcServer := server.NewGRPCServer(logger, bc.Server, authSecret(bc), authAudience(bc), investigationSvc)
 	httpServer := server.NewHTTPServer(logger, bc.Server, authSecret(bc), authAudience(bc), investigationSvc)
 
+	servers := []transport.Server{grpcServer, httpServer}
+	if agentServer := newAgentDoorServer(logger, bc, adlerUC, observationUC, radixUC, copilotGate, eventStore, clock); agentServer != nil {
+		servers = append(servers, agentServer)
+	}
+
 	// App
-	app := newApp(logger, grpcServer, httpServer)
+	app := newApp(logger, servers...)
 
 	cleanup := func() {
-		graphSource.Close()
+		if neo4jClient != nil {
+			neo4jClient.Close()
+		}
 		redisClient.Close()
 		dataCleanup()
 	}

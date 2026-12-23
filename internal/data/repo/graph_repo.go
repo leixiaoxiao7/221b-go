@@ -346,16 +346,23 @@ func (r *GraphRepo) OutTransacted(ctx context.Context, tenant, account string, a
 
 		// This is a simplified implementation
 		// In production, you'd want to index transaction attributes
-		query := `
+		baseQuery := `
 			SELECT edge_id, kind, from_node_id, to_node_id, props
 			FROM graph_edges
 			WHERE tenant_id = $1
 			  AND from_node_id = $2
 			  AND kind = 'transacted'
 			ORDER BY created_at DESC
-			LIMIT $3
 		`
-		rows, err := r.d.GetExecutor(ctx).QueryContext(ctx, query, tenant, accountNodeID, limit)
+		var rows *sql.Rows
+		var err error
+		if limit > 0 {
+			rows, err = r.d.GetExecutor(ctx).QueryContext(
+				ctx, baseQuery+` LIMIT $3`, tenant, accountNodeID, limit,
+			)
+		} else {
+			rows, err = r.d.GetExecutor(ctx).QueryContext(ctx, baseQuery, tenant, accountNodeID)
+		}
 		if err != nil {
 			return fmt.Errorf("out transacted: %w", err)
 		}

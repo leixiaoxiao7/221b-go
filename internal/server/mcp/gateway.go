@@ -234,9 +234,27 @@ func (ad *AgentDoor) handleToolsCall(w http.ResponseWriter, id interface{}, para
 		return
 	}
 
+	text, err := encodeToolResultJSON(result)
+	if err != nil {
+		writeJSONRPCError(w, id, -32603, err.Error())
+		return
+	}
+
 	writeJSONRPCResult(w, id, map[string]interface{}{"content": []interface{}{
-		map[string]interface{}{"type": "text", "text": fmt.Sprintf("%v", result)},
+		map[string]interface{}{"type": "text", "text": text},
 	}})
+}
+
+// encodeToolResultJSON serializes tool output for MCP clients (Python json.loads).
+func encodeToolResultJSON(result interface{}) (string, error) {
+	if result == nil {
+		return "null", nil
+	}
+	b, err := json.Marshal(result)
+	if err != nil {
+		return "", fmt.Errorf("marshal tool result: %w", err)
+	}
+	return string(b), nil
 }
 
 func (ad *AgentDoor) handleRunEvents(w http.ResponseWriter, r *http.Request) {
@@ -276,6 +294,7 @@ func (ad *AgentDoor) handleRunEvents(w http.ResponseWriter, r *http.Request) {
 	for _, ev := range events {
 		ad.hub.Publish(model.Event{
 			Seq:       0, // ephemeral
+			TenantID:  p.Tenant,
 			CaseID:    p.CaseID,
 			Type:      ev.Type,
 			ActorSub:  p.Sub,

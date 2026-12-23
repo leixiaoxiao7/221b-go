@@ -40,6 +40,9 @@ var edgeReserved = map[string]struct{}{
 // The PG BFS neighborhood and this subgraph coincide for case-scoped data.
 // Truncated is true when the node budget observation.HardMaxNodes was hit.
 func (c *Client) CaseGraph(ctx context.Context, tenantID, caseID string) ([]model.Node, []model.Edge, bool, error) {
+	if c == nil || c.driver == nil {
+		return nil, nil, false, fmt.Errorf("neo4j client not initialized")
+	}
 	sess := c.driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer sess.Close(ctx)
 

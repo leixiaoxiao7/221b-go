@@ -225,6 +225,24 @@ docker exec -i b221-postgres psql -U b221 -d 221b < deploy/db/migrations/001_add
 └── testdata/             # Test fixtures
 ```
 
+```
+221b/
+├── api/221b/v1/
+│   ├── 221b.proto
+│   ├── adler.proto
+│   ├── observation.proto
+│   └── radix.proto
+├── cmd/221b/main.go
+└── internal/
+    ├── server/     # HTTP、gRPC、Kafka 消费、MCP
+    ├── service/    # InvestigationService，薄翻译
+    ├── biz/
+    │   ├── adler/
+    │   ├── observation/
+    │   └── radix/
+    └── data/       # PG、图库、银行 adapter、Radix 客户端、agent HTTP 客户端
+```
+
 ### Code Generation
 
 ```bash
