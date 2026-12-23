@@ -61,11 +61,7 @@ func wireAppManual(bc *conf.Bootstrap, logger *slog.Logger) (*kratos.App, func()
 		return nil, nil, err
 	}
 
-	redisClient, err := data.NewRedisClient(data.RedisConfig{
-		Addr:     "127.0.0.1:6379",
-		Password: "",
-		DB:       0,
-	})
+	redisClient, err := data.NewRedisClient(data.RedisConfigFromEnv())
 	if err != nil {
 		dataCleanup()
 		return nil, nil, err

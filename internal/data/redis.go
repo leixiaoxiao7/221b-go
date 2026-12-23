@@ -3,6 +3,8 @@ package data
 import (
 	"context"
 	"fmt"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -13,6 +15,25 @@ type RedisConfig struct {
 	Addr     string
 	Password string
 	DB       int
+}
+
+// RedisConfigFromEnv reads B221_REDIS_ADDR (default 127.0.0.1:6379), B221_REDIS_PASSWORD, B221_REDIS_DB (default 0).
+func RedisConfigFromEnv() RedisConfig {
+	addr := os.Getenv("B221_REDIS_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:6379"
+	}
+	db := 0
+	if s := os.Getenv("B221_REDIS_DB"); s != "" {
+		if n, err := strconv.Atoi(s); err == nil {
+			db = n
+		}
+	}
+	return RedisConfig{
+		Addr:     addr,
+		Password: os.Getenv("B221_REDIS_PASSWORD"),
+		DB:       db,
+	}
 }
 
 // NewRedisClient creates a Redis client for idempotency checking.
